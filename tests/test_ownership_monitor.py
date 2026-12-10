@@ -249,6 +249,20 @@ class TestOwnershipMonitor(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.hass.services.calls, [("switch", "turn_on", LOAD)])
         self.assertIn("Sperrzeit", monitor.last_action)
 
+    async def test_late_confirmation_keeps_forced_reason(self):
+        # Real devices (MQTT, Zigbee) confirm after the blocking call returns.
+        monitor = await self.start()
+        self.own(monitor, LOAD, 1800)
+        self.hass.services.device_responds = False
+        monitor.update()
+        await drain(self.hass)
+        self.assertIn("Rückmeldung offen", monitor.last_action)
+        self.hass.states[LOAD] = FakeState("on")
+        monitor._on_load_change(types.SimpleNamespace(data={
+            "entity_id": LOAD, "new_state": self.hass.states[LOAD]}))
+        self.assertIn("Sperrzeit abgelaufen, bestätigt", monitor.last_action)
+        self.assertFalse(monitor.forced_labels)
+
     async def test_forced_restore_respects_min_off(self):
         # Long interruption (301 s), load off for only 451 s, minimum off 600 s.
         self.hass.states[LOAD] = FakeState("off")

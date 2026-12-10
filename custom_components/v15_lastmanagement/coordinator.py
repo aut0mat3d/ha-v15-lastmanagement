@@ -108,6 +108,7 @@ class V15Monitor:
         self.restart_downtime_s = None
         self.force_restore = set()  # switches to be switched on regardless of budget
         self.forced_attempts = {}  # switch -> (time of last forced ON request, count)
+        self.forced_labels = {}  # switch -> reason of a pending forced restore
         self.last_forced_restore_time = None
         self.evcc = V15EvccController(self)
         self.hc = V15HomeConnectController(self)
@@ -206,6 +207,7 @@ class V15Monitor:
         self.managed_off.pop(entity_id, None)
         self.force_restore.discard(entity_id)
         self.forced_attempts.pop(entity_id, None)
+        self.forced_labels.pop(entity_id, None)
         self.restart_pending.pop(entity_id, None)
         self._save_ownership()
 
@@ -222,7 +224,11 @@ class V15Monitor:
         elif new_state.state == STATE_ON:
             if entity_id in self.pending_on:
                 self.pending_on.pop(entity_id, None)
-                self.last_action = f"Wiedereingeschaltet (bestätigt): {entity_id}"
+                label = self.forced_labels.get(entity_id)
+                self.last_action = (
+                    f"Wiedereingeschaltet ({label}, bestätigt): {entity_id}" if label
+                    else f"Wiedereingeschaltet (bestätigt): {entity_id}"
+                )
             # Manual/external ON revokes our right to restore this load.
             self.pending_off.pop(entity_id, None)
             if entity_id in self.managed_off or entity_id in self.restart_pending:
@@ -668,6 +674,7 @@ class V15Monitor:
             if attempts == 3:
                 self._notify_forced_failure(entity_id, attempts - 1)
             self.pending_on[entity_id] = now
+            self.forced_labels[entity_id] = label
             await self.hass.services.async_call(
                 "switch", "turn_on", {"entity_id": entity_id}, blocking=True
             )
@@ -675,7 +682,7 @@ class V15Monitor:
             if current is not None and current.state == STATE_ON:
                 self.pending_on.pop(entity_id, None)
                 self._release(entity_id)
-                self.last_action = f"Wiedereingeschaltet ({label}): {entity_id}"
+                self.last_action = f"Wiedereingeschaltet ({label}, bestätigt): {entity_id}"
             else:
                 self.last_action = (
                     f"Wiedereinschaltung ({label}) angefordert, Rückmeldung offen: {entity_id}"
