@@ -26,6 +26,8 @@ from .const import (
     CONF_COST_CONFIGURED, CONF_COST_MODE, CONF_COST_REGION,
     CONF_COST_FIRST, CONF_COST_HIGHER, CONF_COST_MINIMUM,
     CONF_DYNAMIC_LOADS, CONF_LOAD_POWER_SENSORS, CONF_LOAD_MIN_W, DEFAULT_LOAD_MIN_W,
+    CONF_PERSIST_OWNERSHIP, CONF_MAX_OFF, CONF_RESTART_GRACE, CONF_MIN_ON,
+    DEFAULT_PERSIST_OWNERSHIP, DEFAULT_MAX_OFF, DEFAULT_RESTART_GRACE, DEFAULT_MIN_ON,
 )
 from .home_connect_support import selectable_pause_buttons, validate_pause_buttons
 from .pv_start_logic import parse_clock
@@ -69,6 +71,15 @@ def schema(values=None, hass=None):
         vol.Required(CONF_RESTORE_MARGIN,
                      default=values.get(CONF_RESTORE_MARGIN, DEFAULT_RESTORE_MARGIN)):
             vol.All(vol.Coerce(float), vol.Range(min=0, max=5000)),
+        vol.Required(CONF_MAX_OFF, default=values.get(CONF_MAX_OFF, DEFAULT_MAX_OFF)):
+            vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
+        vol.Required(CONF_MIN_ON, default=values.get(CONF_MIN_ON, DEFAULT_MIN_ON)):
+            vol.All(vol.Coerce(int), vol.Range(min=0, max=7200)),
+        vol.Required(CONF_PERSIST_OWNERSHIP,
+                     default=values.get(CONF_PERSIST_OWNERSHIP, DEFAULT_PERSIST_OWNERSHIP)): bool,
+        vol.Required(CONF_RESTART_GRACE,
+                     default=values.get(CONF_RESTART_GRACE, DEFAULT_RESTART_GRACE)):
+            vol.All(vol.Coerce(int), vol.Range(min=30, max=3600)),
         vol.Required(CONF_EVCC_CONFIGURED,
                      default=values.get(CONF_EVCC_CONFIGURED, False)): bool,
         vol.Required(CONF_PV_ENABLED,
@@ -293,6 +304,13 @@ def validation_error(data, hass=None):
         return "restore_requires_loads"
     if data.get(CONF_HC_PAUSE) and not data.get(CONF_RESTORE, False):
         return "home_connect_requires_restore"
+    max_off = int(data.get(CONF_MAX_OFF, DEFAULT_MAX_OFF) or 0)
+    if data.get(CONF_PERSIST_OWNERSHIP, False) and max_off <= 0:
+        return "persist_requires_max_off"
+    if 0 < max_off < int(data.get(CONF_RESTORE_MIN_OFF, DEFAULT_RESTORE_MIN_OFF)):
+        return "max_off_below_min_off"
+    if max_off > 0 and int(data.get(CONF_MIN_ON, DEFAULT_MIN_ON) or 0) <= 0:
+        return "max_off_requires_min_on"
     if hass is not None and data.get(CONF_HC_PAUSE) and not validate_pause_buttons(hass, data[CONF_HC_PAUSE]):
         return "home_connect_entity_invalid"
     return None

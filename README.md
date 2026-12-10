@@ -85,6 +85,21 @@ Zwei **voneinander unabhängige und standardmäßig deaktivierte** Einstellungen
 
 Ist die jeweilige Option ausgeschaltet, bleibt der entsprechende Live-Schalter nach einem Neustart aus. Der vorsichtige Probelauf ist standardmäßig aktiv. Das ausdrückliche Aktivieren eines Live-Schalters beendet den Probelauf. Die separate evcc-Steuerung muss nach Neustarts weiterhin manuell freigegeben werden. Die Wiederherstellung nutzt den Home-Assistant-Zustandsspeicher und setzt einen zuvor gespeicherten Schalterzustand voraus.
 
+### Abgeworfene Lasten über Neustarts verfolgen, maximale Ausschaltdauer (optional)
+
+Ohne diese Optionen vergisst V15 bei jedem Neustart oder Neuladen, welche Verbraucher es abgeschaltet hat; sie bleiben aus, bis sie manuell eingeschaltet werden. Für Kühl- und Gefriergeräte ist das nicht vertretbar. Drei Einstellungen, alle standardmäßig aus:
+
+- **Maximale Ausschaltdauer je abgeworfener Last** (`max_off_seconds`, 0 = keine): Spätestens nach dieser Zeit schaltet V15 eine von ihm abgeworfene Last wieder ein – **auch wenn das Viertelstundenziel dann überschritten wird** und unabhängig von aktiver Lastabschaltung und Probelauf. Die Mindest-Ausschaltdauer gilt weiterhin (Druckausgleich bei Verdichtern). Mehrere fällige Lasten werden im Abstand von 10 Sekunden eingeschaltet. Bleibt die Bestätigung aus, wiederholt V15 den Befehl alle 60 Sekunden; nach zwei erfolglosen Versuchen erscheint eine Benachrichtigung in Home Assistant.
+- **Mindest-Einschaltdauer vor einem Abwurf** (`min_on_seconds`, 0 = keine): Ein Schalter kommt erst für einen Abwurf in Frage, wenn er seit dieser Zeit eingeschaltet ist. Pflicht bei einer maximalen Ausschaltdauer, damit eine wieder eingeschaltete Last nicht sofort erneut abgeworfen wird.
+- **Abgeworfene Lasten über Neustarts hinweg verfolgen** (`persist_load_ownership`, erfordert eine maximale Ausschaltdauer) mit **maximaler Unterbrechung** (`restart_grace_seconds`, Standard 300 s): V15 speichert abgeworfene Lasten mit Abschaltzeitpunkt im Home-Assistant-Speicher und frischt, solange es Lasten verwaltet, jede Minute einen Zeitstempel auf. Nach dem Start entscheidet V15 je Last, sobald der Schalter wieder einen Zustand meldet:
+  - Unterbrechung höchstens so lang wie eingestellt und maximale Ausschaltdauer nicht erreicht → V15 verwaltet die Last weiter (normale Wiedereinschaltung, Sperrzeit läuft weiter).
+  - Längere oder unbekannte Unterbrechung, maximale Ausschaltdauer erreicht oder Schalter nicht mehr konfiguriert → V15 schaltet die Last wieder ein.
+  - Schalter bereits eingeschaltet → V15 gibt die Zuständigkeit ab.
+
+  Die Unterbrechung wird aus dem letzten gespeicherten Zeitstempel berechnet und kann daher bis zu einer Minute länger erscheinen. Wird die Option ausgeschaltet, löscht V15 die gespeicherten Daten beim nächsten Start.
+
+**Grenze:** Solange Home Assistant selbst nicht läuft, kann V15 nichts einschalten. Für Kühlgeräte zusätzlich Steckdosen verwenden, die sich unabhängig von Home Assistant nach einer Zeit selbst wieder einschalten (z. B. Auto-On-Timer oder Geräteregel).
+
 ### PV-optimierter Home-Connect-Geschirrspülerstart (optional)
 
 Die eigenständige, optionale Steuerung verwendet die **bestehende Home-Connect-Integration** von Home Assistant und einen bewusst gesetzten `input_boolean` als **einmalige Startfreigabe**. Sie ist derzeit auf Home-Connect-**Geschirrspüler** beschränkt und ändert das ausgewählte Programm nicht selbst.
@@ -271,6 +286,21 @@ Two **independent, OFF-by-default** settings are available:
 - **Resume PV start control after restart** (`restore_pv_start_on_restart`): If **V15 PV Program Start** was previously enabled, its live switch may be restored. **Previous start authorization is never reused.** After Home Assistant has fully started, the assigned `input_boolean` must first be switched **OFF** and then deliberately **ON** again.
 
 If a corresponding option is disabled, its live switch remains off after restart. Conservative dry-run mode is enabled by default. Explicitly enabling a live switch ends the dry run. The separate evcc controller still requires manual authorization after restarts. Restoration uses Home Assistant's stored entity states and requires a previously saved switch state.
+
+### Keep track of shed loads across restarts, maximum off duration (optional)
+
+Without these options V15 forgets at every restart or reload which loads it switched off; they stay off until switched on manually. For refrigerators and freezers that is not acceptable. Three settings, all off by default:
+
+- **Maximum off duration per shed load** (`max_off_seconds`, 0 = none): V15 switches a load it has shed back on after this time at the latest – **even if the quarter-hour target is then exceeded** and independent of live control and simulation. The minimum off duration still applies (pressure equalisation of compressors). Several due loads are switched on 10 seconds apart. Without confirmation V15 repeats the command every 60 seconds; after two failed attempts a Home Assistant notification is created.
+- **Minimum on duration before a load may be shed** (`min_on_seconds`, 0 = none): a switch is only selected for shedding after it has been on for this long. Required with a maximum off duration, so that a restored load is not shed again immediately.
+- **Keep track of shed loads across restarts** (`persist_load_ownership`, requires a maximum off duration) with a **maximum interruption** (`restart_grace_seconds`, default 300 s): V15 stores shed loads with their switch-off time in Home Assistant storage and, while it manages loads, refreshes a timestamp every minute. After the start V15 decides per load as soon as the switch reports a state again:
+  - interruption not longer than configured and maximum off duration not reached → V15 continues to manage the load (normal restoration, maximum off duration keeps running);
+  - longer or unknown interruption, maximum off duration reached, or switch no longer configured → V15 switches the load on;
+  - switch already on → V15 releases it.
+
+  The interruption is computed from the last stored timestamp and may therefore appear up to one minute longer. If the option is switched off, V15 deletes the stored data at the next start.
+
+**Limit:** while Home Assistant itself is not running, V15 cannot switch anything on. For refrigerators, additionally use smart plugs that switch themselves back on after a while independent of Home Assistant (e.g. auto-on timer or device rule).
 
 ### PV-optimized Home Connect dishwasher start (optional)
 

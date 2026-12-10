@@ -21,8 +21,14 @@ from .const import (
     DEFAULT_RESTORE, DEFAULT_RESTORE_STABLE, DEFAULT_RESTORE_MIN_OFF,
     DEFAULT_RESTORE_MARGIN,
     CONF_DYNAMIC_LOADS, CONF_LOAD_POWER_SENSORS, CONF_LOAD_MIN_W, DEFAULT_LOAD_MIN_W,
+    CONF_PERSIST_OWNERSHIP, CONF_MAX_OFF, CONF_RESTART_GRACE, CONF_MIN_ON,
+    DEFAULT_PERSIST_OWNERSHIP, DEFAULT_MAX_OFF, DEFAULT_RESTART_GRACE, DEFAULT_MIN_ON,
 )
 from .math_v15 import quarter_start, calculate
+from .ownership_logic import (
+    RESTORE, restart_decision, max_off_due, min_off_elapsed,
+    min_on_satisfied, serialize, deserialize,
+)
 from .restore_logic import power_headroom_ok, periods_satisfied
 from .load_power_logic import choose_switch
 from .evcc_control import V15EvccController
@@ -39,6 +45,15 @@ SHED_CONFIRMATION_SECONDS = 20
 RESTORE_SPACING_SECONDS = 60
 # Avoid turning on a load right before the meter's quarter-hour reset.
 RESTORE_MIN_REMAINING_SECONDS = 90
+# Forced restores (maximum off duration, long restart) are staggered so that
+# several compressors do not start at the same moment.
+FORCED_RESTORE_SPACING_SECONDS = 10
+# An unconfirmed forced restore is repeated; the load must not stay off.
+FORCED_RESTORE_RETRY_SECONDS = 60
+# While V15 owns shed loads, the persisted heartbeat is refreshed this often.
+OWNERSHIP_HEARTBEAT_SECONDS = 60
+OWNERSHIP_STORE_KEY = "v15_lastmanagement_load_ownership_{}"
+UNKNOWN_STATES = ("unavailable", "unknown")
 
 
 class V15Monitor:
@@ -81,6 +96,19 @@ class V15Monitor:
         self.restore_candidate = None
         self.restore_since = None
         self.restore_status = "Wiedereinschaltung nicht geprüft"
+        # Optional ownership across restarts and maximum off duration.
+        self.persist_ownership = bool(self.config.get(
+            CONF_PERSIST_OWNERSHIP, DEFAULT_PERSIST_OWNERSHIP))
+        self.max_off_s = int(self.config.get(CONF_MAX_OFF, DEFAULT_MAX_OFF) or 0)
+        self.restart_grace_s = int(self.config.get(
+            CONF_RESTART_GRACE, DEFAULT_RESTART_GRACE))
+        self.min_on_s = int(self.config.get(CONF_MIN_ON, DEFAULT_MIN_ON) or 0)
+        self.ownership_store = None
+        self.restart_pending = {}  # switch -> (decision, off_at), state not yet known
+        self.restart_downtime_s = None
+        self.force_restore = set()  # switches to be switched on regardless of budget
+        self.forced_attempts = {}  # switch -> (time of last forced ON request, count)
+        self.last_forced_restore_time = None
         self.evcc = V15EvccController(self)
         self.hc = V15HomeConnectController(self)
         self.pv = V15PvStartController(self)
@@ -136,9 +164,22 @@ class V15Monitor:
         except (ValueError, TypeError):
             return None
 
+    def _sheddable_switches(self):
+        """Configured priority order without loads protected by minimum on time."""
+        if self.min_on_s <= 0:
+            return self.load_entities
+        now = dt_util.utcnow()
+        result = []
+        for entity_id in self.load_entities:
+            state = self.hass.states.get(entity_id)
+            on_since = getattr(state, "last_changed", None) if state is not None else None
+            if min_on_satisfied(now, on_since, self.min_on_s):
+                result.append(entity_id)
+        return result
+
     def _first_on_switch(self):
         return choose_switch(
-            self.load_entities, self.hass.states.get, self.load_power_sensors,
+            self._sheddable_switches(), self.hass.states.get, self.load_power_sensors,
             float(self.config.get(CONF_LOAD_MIN_W, DEFAULT_LOAD_MIN_W)),
             dt_util.utcnow(), int(self.config.get(CONF_STALE, DEFAULT_STALE)),
         )
@@ -157,7 +198,16 @@ class V15Monitor:
             self.managed_off[entity_id] = dt_util.now()
             _LOGGER.info("V15 confirmed managed switch off: %s", entity_id)
         self.last_action = f"Abgeschaltet: {entity_id}"
+        self._save_ownership()
         self.notify()
+
+    def _release(self, entity_id):
+        """Forget a load (it is ON again); persist the change."""
+        self.managed_off.pop(entity_id, None)
+        self.force_restore.discard(entity_id)
+        self.forced_attempts.pop(entity_id, None)
+        self.restart_pending.pop(entity_id, None)
+        self._save_ownership()
 
     @callback
     def _on_load_change(self, event):
@@ -175,8 +225,8 @@ class V15Monitor:
                 self.last_action = f"Wiedereingeschaltet (bestätigt): {entity_id}"
             # Manual/external ON revokes our right to restore this load.
             self.pending_off.pop(entity_id, None)
-            if entity_id in self.managed_off:
-                self.managed_off.pop(entity_id, None)
+            if entity_id in self.managed_off or entity_id in self.restart_pending:
+                self._release(entity_id)
                 self.restore_candidate = None
                 self.restore_since = None
                 _LOGGER.info("V15 released managed switch after ON: %s", entity_id)
@@ -237,6 +287,7 @@ class V15Monitor:
         now = dt_util.now()
         slot = quarter_start(now)
         self._cleanup_pending(now)
+        self._resolve_restart_pending(now)
         self.hc.reconcile(now)
         if self.demo_data:
             elapsed_demo = (now - self.demo_started).total_seconds() if self.demo_started else 0
@@ -348,6 +399,7 @@ class V15Monitor:
             "restore_candidate": restore_candidate,
             "restore_ready": restore_ready,
             "restore_status": restore_status,
+            "ownership": self.ownership_snapshot(now),
         }
         if (self.enabled and trusted and risky and candidate) or (
             self.enabled and self.last_shed_time and
@@ -363,6 +415,13 @@ class V15Monitor:
         self.hc.evaluate(now, watts, cal, trusted, switch_candidate=candidate, switch_restore=restore_candidate)
         self.pv.evaluate(now, watts, cal, trusted)
         self.notify()
+
+        forced = self._forced_restore_candidate(now)
+        if forced is not None and not self.control_busy and not self.action_pending:
+            # Restoring an owned load has priority over shedding another one.
+            self.action_pending = True
+            self.hass.async_create_task(self.async_force_restore(forced))
+            return
 
         cooldown_ok = self.last_shed_time is None or (now - self.last_shed_time).total_seconds() >= 30
         if (self.enabled and not self.demo_data and trusted and risky and candidate and cooldown_ok
@@ -452,7 +511,7 @@ class V15Monitor:
             self.last_restore_time = dt_util.now()
             # Never retry automatically for the same OFF incident. A device
             # that fails to report ON stays off for manual inspection.
-            self.managed_off.pop(entity_id, None)
+            self._release(entity_id)
             self.restore_candidate = None
             self.restore_since = None
             current = self.hass.states.get(entity_id)
@@ -473,8 +532,192 @@ class V15Monitor:
             self.action_pending = False
             self.notify()
 
+    # ----- Load ownership across restarts, maximum off duration ------------
+
+    def _create_ownership_store(self):
+        from homeassistant.helpers.storage import Store
+        return Store(self.hass, 1, OWNERSHIP_STORE_KEY.format(self.entry.entry_id))
+
+    def _ownership_data(self):
+        """Owned loads incl. unconfirmed OFF requests and unresolved restarts."""
+        owned = dict(self.managed_off)
+        for entity_id, requested in self.pending_off.items():
+            owned.setdefault(entity_id, requested)
+        for entity_id, (_decision, off_at) in self.restart_pending.items():
+            owned.setdefault(entity_id, off_at)
+        return serialize(dt_util.now(), owned)
+
+    def _save_ownership(self):
+        if self.ownership_store is not None:
+            self.ownership_store.async_delay_save(self._ownership_data, 1.0)
+
+    @callback
+    def _heartbeat(self, _now=None):
+        # The heartbeat tells the next start how long Home Assistant was down.
+        if self.managed_off or self.pending_off or self.restart_pending:
+            self._save_ownership()
+
+    async def _async_load_ownership(self):
+        store = self._create_ownership_store()
+        if not self.persist_ownership:
+            # Option off: never act later on ownership recorded earlier.
+            await store.async_remove()
+            return
+        self.ownership_store = store
+        heartbeat, owned = deserialize(await store.async_load())
+        if not owned:
+            return
+        now = dt_util.now()
+        self.restart_downtime_s = (
+            round((now - heartbeat).total_seconds()) if heartbeat is not None else None
+        )
+        for entity_id, off_at in owned.items():
+            decision = restart_decision(
+                now, heartbeat, off_at, self.restart_grace_s, self.max_off_s
+            )
+            self.restart_pending[entity_id] = (decision, off_at)
+            _LOGGER.info(
+                "V15 restart: %s shed at %s, downtime %s s -> %s",
+                entity_id, off_at.isoformat(), self.restart_downtime_s, decision,
+            )
+        restore = sum(d == RESTORE for d, _ in self.restart_pending.values())
+        self.last_action = (
+            f"Nach Neustart: {len(owned) - restore} abgeworfene Last(en) weiter verwaltet, "
+            f"{restore} zur Wiedereinschaltung vorgemerkt"
+        )
+
+    def _resolve_restart_pending(self, now):
+        """Apply restart decisions as soon as each switch reports its state."""
+        for entity_id, (decision, off_at) in tuple(self.restart_pending.items()):
+            state = self.hass.states.get(entity_id)
+            if state is None or state.state in UNKNOWN_STATES:
+                continue  # device not yet reported after the restart
+            del self.restart_pending[entity_id]
+            if state.state != STATE_OFF:
+                _LOGGER.info("V15 restart: %s is already on, ownership released", entity_id)
+                self._save_ownership()
+                continue
+            if entity_id not in self.load_entities:
+                # Removed from the configuration while shed: switch it on again.
+                decision = RESTORE
+            self.managed_off[entity_id] = off_at
+            if decision == RESTORE:
+                self.force_restore.add(entity_id)
+            self._save_ownership()
+
+    def _forced_restore_candidate(self, now):
+        """Oldest owned load that must be switched on regardless of the budget."""
+        if self.pending_off:
+            return None
+        if (self.last_forced_restore_time is not None and
+                (now - self.last_forced_restore_time).total_seconds()
+                < FORCED_RESTORE_SPACING_SECONDS):
+            return None
+        min_off_s = int(self.config.get(CONF_RESTORE_MIN_OFF, DEFAULT_RESTORE_MIN_OFF))
+        for entity_id, off_at in self.managed_off.items():
+            if entity_id in self.pending_on:
+                continue
+            if not (entity_id in self.force_restore or max_off_due(now, off_at, self.max_off_s)):
+                continue
+            if not min_off_elapsed(now, off_at, min_off_s):
+                continue
+            last = self.forced_attempts.get(entity_id)
+            if last is not None and (now - last[0]).total_seconds() < FORCED_RESTORE_RETRY_SECONDS:
+                continue
+            state = self.hass.states.get(entity_id)
+            if state is None or state.state != STATE_OFF:
+                continue
+            return entity_id
+        return None
+
+    def _notify_forced_failure(self, entity_id, attempts):
+        try:
+            from homeassistant.components import persistent_notification
+        except ImportError:
+            return
+        persistent_notification.async_create(
+            self.hass,
+            f"V15 konnte `{entity_id}` nach {attempts} Versuchen nicht bestätigt "
+            "wieder einschalten. Bitte das Gerät prüfen. / V15 could not confirm "
+            f"switching `{entity_id}` back on after {attempts} attempts.",
+            title="V15 Lastmanagement",
+            notification_id=f"v15_forced_restore_{entity_id}",
+        )
+
+    async def async_force_restore(self, entity_id):
+        """Switch an owned load on: maximum off duration or long restart.
+
+        Independent of live control, simulation and the quarter-hour budget:
+        switching on a load that V15 itself switched off is the safe direction.
+        Repeated until the switch reports ON or someone takes over manually.
+        """
+        if self.control_busy:
+            self.action_pending = False
+            return
+        self.control_busy = True
+        label = "nach Neustart" if entity_id in self.force_restore else "Sperrzeit abgelaufen"
+        try:
+            state = self.hass.states.get(entity_id)
+            if (entity_id not in self.managed_off or state is None
+                    or state.state != STATE_OFF):
+                return
+            now = dt_util.now()
+            attempts = self.forced_attempts.get(entity_id, (None, 0))[1] + 1
+            self.forced_attempts[entity_id] = (now, attempts)
+            self.last_forced_restore_time = now
+            if attempts == 3:
+                self._notify_forced_failure(entity_id, attempts - 1)
+            self.pending_on[entity_id] = now
+            await self.hass.services.async_call(
+                "switch", "turn_on", {"entity_id": entity_id}, blocking=True
+            )
+            current = self.hass.states.get(entity_id)
+            if current is not None and current.state == STATE_ON:
+                self.pending_on.pop(entity_id, None)
+                self._release(entity_id)
+                self.last_action = f"Wiedereingeschaltet ({label}): {entity_id}"
+            else:
+                self.last_action = (
+                    f"Wiedereinschaltung ({label}) angefordert, Rückmeldung offen: {entity_id}"
+                )
+            _LOGGER.info("V15 forced restore (%s), attempt %s: %s", label, attempts, entity_id)
+        except Exception:
+            self.pending_on.pop(entity_id, None)
+            _LOGGER.exception("V15 failed to force restore %s", entity_id)
+            self.last_action = f"Fehler bei Wiedereinschaltung ({label}): {entity_id}"
+        finally:
+            self.control_busy = False
+            self.action_pending = False
+            self.notify()
+
+    def ownership_snapshot(self, now):
+        owned = {}
+        for entity_id, off_at in self.managed_off.items():
+            owned[entity_id] = {
+                "off_since": off_at.isoformat(),
+                "forced_restore_due": (
+                    (off_at + timedelta(seconds=self.max_off_s)).isoformat()
+                    if self.max_off_s > 0 else None
+                ),
+                "restore_after_restart": entity_id in self.force_restore,
+                "forced_attempts": self.forced_attempts.get(entity_id, (None, 0))[1],
+            }
+        return {
+            "persistent": self.ownership_store is not None,
+            "max_off_seconds": self.max_off_s,
+            "min_on_seconds": self.min_on_s,
+            "restart_grace_seconds": self.restart_grace_s,
+            "restart_downtime_seconds": self.restart_downtime_s,
+            "owned": owned,
+            "restart_pending": {
+                entity_id: decision
+                for entity_id, (decision, _off_at) in self.restart_pending.items()
+            },
+        }
+
     async def async_start(self):
         await self.costs.async_load()
+        await self._async_load_ownership()
         self.listeners.append(async_track_state_change_event(
             self.hass, [self.grid_entity], self.update
         ))
@@ -494,13 +737,18 @@ class V15Monitor:
             self.listeners.append(async_track_state_change_event(
                 self.hass, list(set(self.load_power_sensors.values())), self.update
             ))
-        if self.load_entities:
+        observed_loads = list(dict.fromkeys(self.load_entities + list(self.restart_pending)))
+        if observed_loads:
             self.listeners.append(async_track_state_change_event(
-                self.hass, self.load_entities, self._on_load_change
+                self.hass, observed_loads, self._on_load_change
             ))
         self.listeners.append(async_track_time_interval(
             self.hass, self.update, timedelta(seconds=5)
         ))
+        if self.ownership_store is not None:
+            self.listeners.append(async_track_time_interval(
+                self.hass, self._heartbeat, timedelta(seconds=OWNERSHIP_HEARTBEAT_SECONDS)
+            ))
         self.update()
 
     async def async_stop(self):
@@ -512,7 +760,10 @@ class V15Monitor:
         for unsubscribe in self.listeners:
             unsubscribe()
         self.listeners.clear()
-        # Never restore loads at unload. They remain OFF for manual review.
+        # Never restore loads at unload. Without persisted ownership they remain
+        # OFF for manual review; with it, the next start decides (adopt/restore).
+        if self.ownership_store is not None:
+            await self.ownership_store.async_save(self._ownership_data())
         self.pending_off.clear()
         self.pending_on.clear()
         self.managed_off.clear()

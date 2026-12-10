@@ -80,3 +80,14 @@ CONF_DYNAMIC_LOADS = "dynamic_load_selection"
 CONF_LOAD_POWER_SENSORS = "load_power_sensors"
 CONF_LOAD_MIN_W = "load_minimum_watts"
 DEFAULT_LOAD_MIN_W = 10
+
+# Optional load ownership across restarts/reloads with a mandatory maximum off
+# duration. Disabled by default: without it, V15 forgets shed loads on restart.
+CONF_PERSIST_OWNERSHIP = "persist_load_ownership"
+CONF_MAX_OFF = "max_off_seconds"
+CONF_RESTART_GRACE = "restart_grace_seconds"
+CONF_MIN_ON = "min_on_seconds"
+DEFAULT_PERSIST_OWNERSHIP = False
+DEFAULT_MAX_OFF = 0  # 0 = no maximum off duration (previous behavior)
+DEFAULT_RESTART_GRACE = 300
+DEFAULT_MIN_ON = 0  # 0 = no minimum on duration (previous behavior)

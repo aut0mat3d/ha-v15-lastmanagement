@@ -89,6 +89,7 @@ class V15Explanation(SensorEntity):
                 "synthetic_demo_active": self.monitor.demo_data,
                 "automatic_restore_configured": self.monitor.auto_restore_enabled,
                 "managed_off_switches": list(self.monitor.managed_off),
+                "load_ownership": self.monitor.data.get("ownership"),
                 "home_connect_status": self.monitor.hc.status,
                 "managed_home_connect_pauses": list(self.monitor.hc.owned),
                 "next_home_connect_pause": self.monitor.data.get("next_home_connect_pause"),

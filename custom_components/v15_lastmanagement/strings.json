@@ -16,6 +16,10 @@
           "restore_stable_seconds": "Required period of sufficient headroom (seconds)",
           "restore_min_off_seconds": "Minimum off duration per load (seconds)",
           "restore_margin_watts": "Additional power margin for restoration (W)",
+          "max_off_seconds": "Maximum off duration per shed load (seconds, 0 = none)",
+          "min_on_seconds": "Minimum on duration before a load may be shed (seconds, 0 = none)",
+          "persist_load_ownership": "Keep track of shed loads across restarts",
+          "restart_grace_seconds": "Maximum interruption for continued management (seconds)",
           "evcc_configured": "Configure optional evcc charging-point control",
           "home_connect_pause_buttons": "Home Connect PauseProgram buttons (optional)",
           "pv_start_configured": "Configure PV-optimized Home Connect program start",
@@ -35,6 +39,10 @@
           "restore_stable_seconds": "Available headroom must remain sufficient for this long before restoration is permitted.",
           "restore_min_off_seconds": "A load shed by V15 remains off for at least this period, even if headroom becomes available sooner.",
           "restore_margin_watts": "Extra headroom, in watts, required in addition to the estimated load power when switching it on.",
+          "max_off_seconds": "A load shed by V15 is switched on again after this time at the latest, even if the quarter-hour target is then exceeded and independent of live control and simulation. The minimum off duration still applies. Required for keeping track across restarts. Example: 1800 for refrigerators and freezers.",
+          "min_on_seconds": "A switch is only selected for shedding after it has been on for this long (last change to on). Prevents a load from being switched off again right after a restore. Required with a maximum off duration.",
+          "persist_load_ownership": "Without this option V15 forgets shed loads at every restart or reload and they stay off until switched on manually. With it, V15 stores shed loads and decides after the start: short interruption -> continue managing; longer interruption or maximum off duration reached -> switch on again.",
+          "restart_grace_seconds": "If Home Assistant was down at most this long, V15 continues to manage the loads it shed. After a longer interruption all of them are switched on again. Default 300 s.",
           "evcc_configured": "Adds a separate setup step for evcc entities. Charging is never controlled until the separate V15 evcc charging control switch is explicitly enabled. Disable other automations controlling the evcc maximum current beforehand.",
           "home_connect_pause_buttons": "Select only non-critical devices offering PauseProgram. ResumeProgram and state confirmation are required; cloud commands may be delayed.",
           "pv_start_configured": "Independent optional start controller for Home Connect dishwashers only. Disabled after restart, requires one-shot authorization.",
@@ -153,7 +161,10 @@
       "pv_dishwasher_only": "Only Home Connect dishwashers are supported.",
       "network_cost_missing_rates": "Both capacity rates must be greater than zero for a manual tariff.",
       "dynamic_loads_require_switches": "Select at least one switch for dynamic load selection.",
-      "load_power_sensor_conflict": "Use a separate power sensor per switch, not the grid sensor."
+      "load_power_sensor_conflict": "Use a separate power sensor per switch, not the grid sensor.",
+      "persist_requires_max_off": "Keeping track across restarts requires a maximum off duration greater than 0.",
+      "max_off_below_min_off": "The maximum off duration must not be shorter than the minimum off duration per load.",
+      "max_off_requires_min_on": "A maximum off duration requires a minimum on duration greater than 0, otherwise a restored load could be shed again immediately."
     },
     "abort": {
       "already_configured": "V15 Lastmanagement is already configured."
@@ -175,6 +186,10 @@
           "restore_stable_seconds": "Required period of sufficient headroom (seconds)",
           "restore_min_off_seconds": "Minimum off duration per load (seconds)",
           "restore_margin_watts": "Additional power margin for restoration (W)",
+          "max_off_seconds": "Maximum off duration per shed load (seconds, 0 = none)",
+          "min_on_seconds": "Minimum on duration before a load may be shed (seconds, 0 = none)",
+          "persist_load_ownership": "Keep track of shed loads across restarts",
+          "restart_grace_seconds": "Maximum interruption for continued management (seconds)",
           "evcc_configured": "Configure optional evcc charging-point control",
           "home_connect_pause_buttons": "Home Connect PauseProgram buttons (optional)",
           "pv_start_configured": "Configure PV-optimized Home Connect program start",
@@ -194,6 +209,10 @@
           "restore_stable_seconds": "Available headroom must remain sufficient for this long before restoration is permitted.",
           "restore_min_off_seconds": "A load shed by V15 remains off for at least this period, even if headroom becomes available sooner.",
           "restore_margin_watts": "Extra headroom, in watts, required in addition to the estimated load power when switching it on.",
+          "max_off_seconds": "A load shed by V15 is switched on again after this time at the latest, even if the quarter-hour target is then exceeded and independent of live control and simulation. The minimum off duration still applies. Required for keeping track across restarts. Example: 1800 for refrigerators and freezers.",
+          "min_on_seconds": "A switch is only selected for shedding after it has been on for this long (last change to on). Prevents a load from being switched off again right after a restore. Required with a maximum off duration.",
+          "persist_load_ownership": "Without this option V15 forgets shed loads at every restart or reload and they stay off until switched on manually. With it, V15 stores shed loads and decides after the start: short interruption -> continue managing; longer interruption or maximum off duration reached -> switch on again.",
+          "restart_grace_seconds": "If Home Assistant was down at most this long, V15 continues to manage the loads it shed. After a longer interruption all of them are switched on again. Default 300 s.",
           "evcc_configured": "Adds a separate setup step for evcc entities. Charging is never controlled until the separate V15 evcc charging control switch is explicitly enabled. Disable other automations controlling the evcc maximum current beforehand.",
           "home_connect_pause_buttons": "Select only non-critical devices offering PauseProgram. ResumeProgram and state confirmation are required; cloud commands may be delayed.",
           "pv_start_configured": "Independent optional start controller for Home Connect dishwashers only. Disabled after restart, requires one-shot authorization.",
@@ -312,7 +331,10 @@
       "pv_dishwasher_only": "Only Home Connect dishwashers are supported.",
       "network_cost_missing_rates": "Both capacity rates must be greater than zero for a manual tariff.",
       "dynamic_loads_require_switches": "Select at least one switch for dynamic load selection.",
-      "load_power_sensor_conflict": "Use a separate power sensor per switch, not the grid sensor."
+      "load_power_sensor_conflict": "Use a separate power sensor per switch, not the grid sensor.",
+      "persist_requires_max_off": "Keeping track across restarts requires a maximum off duration greater than 0.",
+      "max_off_below_min_off": "The maximum off duration must not be shorter than the minimum off duration per load.",
+      "max_off_requires_min_on": "A maximum off duration requires a minimum on duration greater than 0, otherwise a restored load could be shed again immediately."
     }
   },
   "entity": {

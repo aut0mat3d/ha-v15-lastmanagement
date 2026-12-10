@@ -1,3 +1,10 @@
+## Unreleased – Neustartfeste Zuständigkeit / Ownership across restarts
+
+- Optional maximum off duration per shed load: forced restore regardless of budget, live control and simulation, after the minimum off duration, staggered by 10 s, retried every 60 s until confirmed, notification after two failed attempts.
+- Optional minimum on duration before a switch may be shed (required with a maximum off duration).
+- Optional ownership of shed loads across restarts and reloads (requires a maximum off duration): persisted switch-off times and heartbeat; short interruption → continue managing, longer/unknown interruption or maximum off duration reached → switch on; already on → release. Stored data is deleted when the option is off.
+- Optionale maximale Ausschaltdauer, Mindest-Einschaltdauer und neustartfeste Verwaltung abgeworfener Lasten. Standardverhalten unverändert (alle Optionen aus).
+
 ## 0.4.1 (2026-12-05) – Home Connect
 
 - Home Connect pause/resume, PV-optimized dishwasher start and program timing are regular optional features. Activation requirements, device compatibility checks and safety limitations remain unchanged.

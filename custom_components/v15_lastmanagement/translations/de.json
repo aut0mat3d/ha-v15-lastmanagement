@@ -16,6 +16,10 @@
           "restore_stable_seconds": "Erforderliche Dauer mit ausreichender Leistungsreserve (Sekunden)",
           "restore_min_off_seconds": "Mindestausschaltdauer je Verbraucher (Sekunden)",
           "restore_margin_watts": "Zusätzlicher Puffer für die Wiedereinschaltung (W)",
+          "max_off_seconds": "Maximale Ausschaltdauer je abgeworfener Last (Sekunden, 0 = keine)",
+          "min_on_seconds": "Mindest-Einschaltdauer vor einem Abwurf (Sekunden, 0 = keine)",
+          "persist_load_ownership": "Abgeworfene Lasten über Neustarts hinweg verfolgen",
+          "restart_grace_seconds": "Maximale Unterbrechung für weitere Verwaltung (Sekunden)",
           "evcc_configured": "Optionale evcc-Wallboxsteuerung einrichten",
           "home_connect_pause_buttons": "Home-Connect-Pause-Taster (optional)",
           "pv_start_configured": "PV-optimierten Home-Connect-Programmstart einrichten",
@@ -35,6 +39,10 @@
           "restore_stable_seconds": "Die verfügbare Reserve muss so lange ohne Unterbrechung ausreichen, bevor V15 einen Verbraucher wieder einschalten darf.",
           "restore_min_off_seconds": "Ein von V15 abgeschalteter Verbraucher bleibt mindestens diese Zeit ausgeschaltet, auch wenn das Budget früher wieder ausreichen würde.",
           "restore_margin_watts": "Zusätzlicher Puffer in Watt, der beim Wiedereinschalten neben der geschätzten Geräteleistung frei sein muss.",
+          "max_off_seconds": "Eine von V15 abgeworfene Last wird spätestens nach dieser Zeit wieder eingeschaltet, auch wenn das Viertelstundenziel dann überschritten wird, und unabhängig von aktiver Lastabschaltung und Probelauf. Die Mindest-Ausschaltdauer gilt weiterhin. Pflicht für die Verfolgung über Neustarts. Beispiel: 1800 für Kühl- und Gefriergeräte.",
+          "min_on_seconds": "Ein Schalter kommt erst für einen Abwurf in Frage, wenn er so lange eingeschaltet ist (letzter Wechsel auf ein). Verhindert, dass eine gerade wieder eingeschaltete Last sofort erneut abgeworfen wird. Pflicht bei einer maximalen Ausschaltdauer.",
+          "persist_load_ownership": "Ohne diese Option vergisst V15 abgeworfene Lasten bei jedem Neustart oder Neuladen, sie bleiben aus, bis sie manuell eingeschaltet werden. Mit der Option speichert V15 die abgeworfenen Lasten und entscheidet nach dem Start: kurze Unterbrechung -> weiter verwalten; längere Unterbrechung oder maximale Ausschaltdauer erreicht -> wieder einschalten.",
+          "restart_grace_seconds": "War Home Assistant höchstens so lange unterbrochen, verwaltet V15 die von ihm abgeworfenen Lasten weiter. Nach einer längeren Unterbrechung werden alle wieder eingeschaltet. Standard 300 s.",
           "evcc_configured": "Aktiviert eine zusätzliche Konfigurationsseite. Die Wallbox wird erst gesteuert, wenn Du anschließend den separaten Schalter „V15 evcc-Ladestromregelung“ ausdrücklich einschaltest. Bestehende evcc-Automationen zur Strombegrenzung müssen vorher deaktiviert werden.",
           "home_connect_pause_buttons": "Nur geeignete unkritische Programme mit PauseProgram auswählen. Die Rückschaltung benötigt ResumeProgram und bestätigten Betriebszustand. Cloud-bedingte Verzögerungen möglich.",
           "pv_start_configured": "Separater optionaler Startcontroller nur für Home-Connect-Geschirrspüler. Nach Neustart deaktiviert. Einmalige Startfreigabe erforderlich.",
@@ -153,7 +161,10 @@
       "pv_dishwasher_only": "Nur Home-Connect-Geschirrspüler sind für diese Funktion zulässig.",
       "network_cost_missing_rates": "Für einen Eigentarif beide Leistungspreise größer als null eingeben.",
       "dynamic_loads_require_switches": "Wähle mindestens einen Schalter für die dynamische Abschaltauswahl.",
-      "load_power_sensor_conflict": "Verwende pro Schalter einen eigenen Leistungssensor, nicht den Netzleistungssensor."
+      "load_power_sensor_conflict": "Verwende pro Schalter einen eigenen Leistungssensor, nicht den Netzleistungssensor.",
+      "persist_requires_max_off": "Die Verfolgung über Neustarts erfordert eine maximale Ausschaltdauer größer 0.",
+      "max_off_below_min_off": "Die maximale Ausschaltdauer darf nicht kürzer sein als die Mindest-Ausschaltdauer je Last.",
+      "max_off_requires_min_on": "Eine maximale Ausschaltdauer erfordert eine Mindest-Einschaltdauer größer 0, sonst könnte eine wieder eingeschaltete Last sofort erneut abgeworfen werden."
     },
     "abort": {
       "already_configured": "V15 Lastmanagement ist bereits eingerichtet."
@@ -175,6 +186,10 @@
           "restore_stable_seconds": "Erforderliche Dauer mit ausreichender Leistungsreserve (Sekunden)",
           "restore_min_off_seconds": "Mindestausschaltdauer je Verbraucher (Sekunden)",
           "restore_margin_watts": "Zusätzlicher Puffer für die Wiedereinschaltung (W)",
+          "max_off_seconds": "Maximale Ausschaltdauer je abgeworfener Last (Sekunden, 0 = keine)",
+          "min_on_seconds": "Mindest-Einschaltdauer vor einem Abwurf (Sekunden, 0 = keine)",
+          "persist_load_ownership": "Abgeworfene Lasten über Neustarts hinweg verfolgen",
+          "restart_grace_seconds": "Maximale Unterbrechung für weitere Verwaltung (Sekunden)",
           "evcc_configured": "Optionale evcc-Wallboxsteuerung einrichten",
           "home_connect_pause_buttons": "Home-Connect-Pause-Taster (optional)",
           "pv_start_configured": "PV-optimierten Home-Connect-Programmstart einrichten",
@@ -194,6 +209,10 @@
           "restore_stable_seconds": "Die verfügbare Reserve muss so lange ohne Unterbrechung ausreichen, bevor V15 einen Verbraucher wieder einschalten darf.",
           "restore_min_off_seconds": "Ein von V15 abgeschalteter Verbraucher bleibt mindestens diese Zeit ausgeschaltet, auch wenn das Budget früher wieder ausreichen würde.",
           "restore_margin_watts": "Zusätzlicher Puffer in Watt, der beim Wiedereinschalten neben der geschätzten Geräteleistung frei sein muss.",
+          "max_off_seconds": "Eine von V15 abgeworfene Last wird spätestens nach dieser Zeit wieder eingeschaltet, auch wenn das Viertelstundenziel dann überschritten wird, und unabhängig von aktiver Lastabschaltung und Probelauf. Die Mindest-Ausschaltdauer gilt weiterhin. Pflicht für die Verfolgung über Neustarts. Beispiel: 1800 für Kühl- und Gefriergeräte.",
+          "min_on_seconds": "Ein Schalter kommt erst für einen Abwurf in Frage, wenn er so lange eingeschaltet ist (letzter Wechsel auf ein). Verhindert, dass eine gerade wieder eingeschaltete Last sofort erneut abgeworfen wird. Pflicht bei einer maximalen Ausschaltdauer.",
+          "persist_load_ownership": "Ohne diese Option vergisst V15 abgeworfene Lasten bei jedem Neustart oder Neuladen, sie bleiben aus, bis sie manuell eingeschaltet werden. Mit der Option speichert V15 die abgeworfenen Lasten und entscheidet nach dem Start: kurze Unterbrechung -> weiter verwalten; längere Unterbrechung oder maximale Ausschaltdauer erreicht -> wieder einschalten.",
+          "restart_grace_seconds": "War Home Assistant höchstens so lange unterbrochen, verwaltet V15 die von ihm abgeworfenen Lasten weiter. Nach einer längeren Unterbrechung werden alle wieder eingeschaltet. Standard 300 s.",
           "evcc_configured": "Aktiviert eine zusätzliche Konfigurationsseite. Die Wallbox wird erst gesteuert, wenn Du anschließend den separaten Schalter „V15 evcc-Ladestromregelung“ ausdrücklich einschaltest. Bestehende evcc-Automationen zur Strombegrenzung müssen vorher deaktiviert werden.",
           "home_connect_pause_buttons": "Nur geeignete unkritische Programme mit PauseProgram auswählen. Die Rückschaltung benötigt ResumeProgram und bestätigten Betriebszustand. Cloud-bedingte Verzögerungen möglich.",
           "pv_start_configured": "Separater optionaler Startcontroller nur für Home-Connect-Geschirrspüler. Nach Neustart deaktiviert. Einmalige Startfreigabe erforderlich.",
@@ -312,7 +331,10 @@
       "pv_dishwasher_only": "Nur Home-Connect-Geschirrspüler sind für diese Funktion zulässig.",
       "network_cost_missing_rates": "Für einen Eigentarif beide Leistungspreise größer als null eingeben.",
       "dynamic_loads_require_switches": "Wähle mindestens einen Schalter für die dynamische Abschaltauswahl.",
-      "load_power_sensor_conflict": "Verwende pro Schalter einen eigenen Leistungssensor, nicht den Netzleistungssensor."
+      "load_power_sensor_conflict": "Verwende pro Schalter einen eigenen Leistungssensor, nicht den Netzleistungssensor.",
+      "persist_requires_max_off": "Die Verfolgung über Neustarts erfordert eine maximale Ausschaltdauer größer 0.",
+      "max_off_below_min_off": "Die maximale Ausschaltdauer darf nicht kürzer sein als die Mindest-Ausschaltdauer je Last.",
+      "max_off_requires_min_on": "Eine maximale Ausschaltdauer erfordert eine Mindest-Einschaltdauer größer 0, sonst könnte eine wieder eingeschaltete Last sofort erneut abgeworfen werden."
     }
   },
   "entity": {
