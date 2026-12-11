@@ -1,0 +1,102 @@
+blueprint:
+  name: V15 fallback watchdog – switch on after maximum off time
+  description: >
+    Fallback layer for critical loads (refrigerators, freezers): switches the selected
+    switch on again if it has been off longer than the maximum off time, whatever the
+    reason. Independent of V15 Lastmanagement – it also protects when V15 is disabled,
+    misconfigured or removed. Use one automation per switch.
+
+    Stagger the layers, e.g. V15 maximum off time 30 min → Tasmota watchdog 40 min →
+    this blueprint 50 min → external watchdog 60 min. The random extra window keeps
+    several layers from acting at the same moment.
+
+    Note: after a Home Assistant restart the off time is counted from the restart
+    (Home Assistant resets the time of the last state change).
+  domain: automation
+  source_url: https://github.com/SchreiterC/ha-v15-lastmanagement/blob/main/contrib/blueprints/v15_fallback_watchdog.yaml
+  input:
+    target_switch:
+      name: Switch
+      description: Switch that feeds the critical load.
+      selector:
+        entity:
+          domain: switch
+    max_off_minutes:
+      name: Maximum off time (minutes)
+      default: 50
+      selector:
+        number:
+          min: 1
+          max: 1440
+          unit_of_measurement: min
+    jitter_minutes:
+      name: Random extra window (minutes)
+      description: A random delay of 0 up to this value is added before switching on.
+      default: 5
+      selector:
+        number:
+          min: 0
+          max: 30
+          unit_of_measurement: min
+    notify_on_failure:
+      name: Notify if switching on is not confirmed
+      default: true
+      selector:
+        boolean:
+
+mode: single
+max_exceeded: silent
+
+variables:
+  target_switch: !input target_switch
+  max_off_minutes: !input max_off_minutes
+  jitter_minutes: !input jitter_minutes
+  notify_on_failure: !input notify_on_failure
+
+triggers:
+  - trigger: state
+    entity_id: !input target_switch
+    to: "off"
+    for:
+      minutes: !input max_off_minutes
+  # Retries and the case "already off when Home Assistant starts".
+  - trigger: time_pattern
+    minutes: "/5"
+  - trigger: homeassistant
+    event: start
+
+conditions:
+  - condition: state
+    entity_id: !input target_switch
+    state: "off"
+  - condition: template
+    value_template: >
+      {{ (now() - states[target_switch].last_changed).total_seconds()
+         >= max_off_minutes * 60 }}
+
+actions:
+  - delay:
+      seconds: "{{ range(0, (jitter_minutes * 60) | int + 1) | random }}"
+  # Another layer may have acted during the random delay.
+  - condition: state
+    entity_id: !input target_switch
+    state: "off"
+  - action: switch.turn_on
+    target:
+      entity_id: !input target_switch
+  # wait_template also passes if the device confirmed before the wait started.
+  - wait_template: "{{ is_state(target_switch, 'on') }}"
+    timeout:
+      seconds: 60
+    continue_on_timeout: true
+  - if:
+      - condition: template
+        value_template: "{{ not wait.completed and notify_on_failure }}"
+    then:
+      - action: persistent_notification.create
+        data:
+          notification_id: "v15_fallback_watchdog_{{ target_switch }}"
+          title: V15 fallback watchdog
+          message: >
+            {{ target_switch }} has been off for more than {{ max_off_minutes }} min and
+            did not confirm switching on. Please check the device.
