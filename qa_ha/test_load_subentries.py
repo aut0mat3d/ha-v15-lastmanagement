@@ -51,6 +51,8 @@ FIRST_PAGE = ("switch_entity", "priority", "load_type", "power_sensor")
 async def submit(hass, result, values):
     """Fill the two-page load form from one dict; stops at the first error."""
     configure = hass.config_entries.subentries.async_configure
+    if result["step_id"] == "reconfigure":  # editing is one page
+        return await configure(result["flow_id"], values)
     if result["step_id"] != "details":
         first = {k: v for k, v in values.items() if k in FIRST_PAGE}
         result = await configure(result["flow_id"], first)
@@ -311,9 +313,10 @@ async def test_page_two_depends_on_type_and_device(hass: HomeAssistant):
     for entity_id in (zha.entity_id, tas.entity_id):
         hass.states.async_set(entity_id, "on", {"friendly_name": entity_id})
     configure = hass.config_entries.subentries.async_configure
+    start = await _start(hass, entry)
+    assert start["last_step"] is False  # button "Next", not "Submit"
     # Simple load on a Zigbee plug: no energy account, no device fallback switch.
-    result = await configure((await _start(hass, entry))["flow_id"],
-                             {"switch_entity": zha.entity_id, "priority": 6})
+    result = await configure(start["flow_id"], {"switch_entity": zha.entity_id, "priority": 6})
     assert result["step_id"] == "details"
     assert "energy_account" not in _keys(result)
     assert _keys(result, "fallback") == {"non_critical"}
@@ -423,10 +426,16 @@ async def test_switching_type_back_to_simple_drops_account(hass: HomeAssistant):
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, "load"),
         context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
-    result = await submit(hass, result, {
-        "switch_entity": "switch.ps", "priority": 6, "load_type": "simple",
-        "power_sensor": "sensor.ps_power", "shed_watts": 100,
-        "fallback": {"non_critical": True}})
+    assert "energy_account" in _keys(result)
+    simple = {"switch_entity": "switch.ps", "priority": 6, "load_type": "simple",
+              "power_sensor": "sensor.ps_power", "shed_watts": 100,
+              "energy_account": {"max_deficit_wh": 250}, "fallback": {"non_critical": True}}
+    # Other fields apply now: the page is shown again without the energy account.
+    result = await submit(hass, result, simple)
+    assert result["errors"]["base"] == "fields_changed"
+    assert "energy_account" not in _keys(result)
+    simple.pop("energy_account")
+    result = await submit(hass, result, simple)
     assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
     data = entry.subentries[sub.subentry_id].data
@@ -442,17 +451,20 @@ async def test_edit_keeps_values_and_legacy_needs_no_confirmation(hass: HomeAssi
             (entry.entry_id, "load"),
             context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
 
-    page1 = {"switch_entity": SW[0], "priority": 1, "power_sensor": PW[0]}
-    result = await hass.config_entries.subentries.async_configure((await edit())["flow_id"], page1)
+    values = {"switch_entity": SW[0], "priority": 1, "power_sensor": PW[0],
+              "shed_watts": 100, "times": {"max_off_minutes": 40}}
+    result = await edit()
+    # One page: first-page fields and details together.
+    assert {"switch_entity", "load_type", "shed_watts", "times", "fallback"} <= _keys(result)
     assert _field(result, "shed_from_measurement").default() is False
     assert _field(result, "shed_watts").description == {"suggested_value": 100.0}
     # Pre-3b load: adding times needs no non-critical confirmation.
-    result = await submit(hass, result, {"shed_watts": 100, "times": {"max_off_minutes": 40}})
+    result = await submit(hass, result, values)
     assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
     assert entry.subentries[sub.subentry_id].data["max_off_minutes"] == 40
     # Now it has 3b settings: values are shown again and confirmation is required.
-    result = await hass.config_entries.subentries.async_configure((await edit())["flow_id"], page1)
+    result = await edit()
     assert _field(result, "max_off_minutes", "times").description == {"suggested_value": 40}
-    result = await submit(hass, result, {"shed_watts": 100, "times": {"max_off_minutes": 40}})
+    result = await submit(hass, result, values)
     assert result["errors"]["base"] == "non_critical_required"

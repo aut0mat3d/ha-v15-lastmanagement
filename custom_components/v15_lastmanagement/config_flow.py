@@ -805,6 +805,7 @@ class V15LoadSubentryFlow(config_entries.ConfigSubentryFlow):
     _subentry_id = None
     _previous = None
     _legacy = False
+    _shown = None
 
     def _first_page(self, user_input, own_id):
         data = {k: v for k, v in user_input.items() if v not in (None, "")}
@@ -826,24 +827,58 @@ class V15LoadSubentryFlow(config_entries.ConfigSubentryFlow):
         loads = [dict(sub.data) for sub in entry.get_subentries_of_type(SUBENTRY_LOAD)]
         values = user_input or {CONF_PRIORITY: next_priority(loads)}
         return self.async_show_form(
-            step_id="user", data_schema=load_subentry_schema(values), errors=errors)
+            step_id="user", data_schema=load_subentry_schema(values), errors=errors,
+            last_step=False)
+
+    def _shape(self, data):
+        """Which fields the edit form shows: load type and device fallback."""
+        return (data.get(CONF_LOAD_TYPE) == LOAD_DEFERRABLE,
+                switch_capability(self.hass, data.get(CONF_SWITCH)))
 
     async def async_step_reconfigure(self, user_input=None):
+        """Edit on one page; the fields follow the stored load type and device.
+
+        If the load type or the switch changes so that other fields apply,
+        the page is shown again with the matching fields.
+        """
+        entry = self._get_entry()
         subentry = self._get_reconfigure_subentry()
+        stored = dict(subentry.data)
+        # Loads from before 3b only get a hint, no forced confirmation.
+        legacy = not any(key in stored for key in DETAIL_KEYS)
         errors = {}
-        if user_input is not None:
-            data, error = self._first_page(user_input, subentry.subentry_id)
+        if user_input is None:
+            values, shape = section_values(stored), self._shape(stored)
+        else:
+            data = flatten_sections(user_input)
+            shape = self._shape(data)
+            first, error = self._first_page(
+                {k: v for k, v in data.items() if k in FIRST_PAGE_KEYS}, subentry.subentry_id)
+            if error is None and shape != self._shown:
+                error = "fields_changed"
             if error is None:
-                self._first, self._previous = data, dict(subentry.data)
-                self._subentry_id = subentry.subentry_id
-                # Loads from before 3b only get a hint, no forced confirmation.
-                self._legacy = not any(key in subentry.data for key in DETAIL_KEYS)
-                return await self.async_step_details()
+                error = detail_error(data, shape[1])
+            if error is None and not legacy and needs_non_critical(data, shape[1]):
+                error = "non_critical_required"
+            if error is None:
+                # Keep a name given via HA "rename" unless the switch changed.
+                name = (base_name(subentry.title)
+                        if data[CONF_SWITCH] == stored.get(CONF_SWITCH)
+                        else switch_title(self.hass, data[CONF_SWITCH]))
+                return self.async_update_and_abort(
+                    entry, subentry, data=data, title=load_title(name, data),
+                    unique_id=data[CONF_SWITCH])
             errors["base"] = error
+            # Stored values fill fields that were not shown before.
+            values = {**section_values(stored), **user_input}
+        self._shown = shape
+        deferrable, capability = shape
+        schema = {**load_subentry_schema(values).schema,
+                  **load_details_schema(values, new=False, deferrable=deferrable,
+                                        capability=capability).schema}
         return self.async_show_form(
-            step_id="reconfigure",
-            data_schema=load_subentry_schema(user_input or dict(subentry.data)),
-            errors=errors)
+            step_id="reconfigure", data_schema=vol.Schema(schema), errors=errors,
+            description_placeholders={"fallback": capability_text(capability)})
 
     async def async_step_details(self, user_input=None):
         entry = self._get_entry()
