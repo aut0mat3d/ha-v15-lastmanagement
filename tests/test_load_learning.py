@@ -167,6 +167,18 @@ class TestStorage(unittest.TestCase):
         again.observe(t, False, None, t)
         self.assertEqual(again.state(), "off")
 
+    def test_power_at_switch_off_survives_restart(self):
+        learner = learning.LoadLearner("sensor.ups", standby_w=10)
+        t = run(learner, T0, 40, 100.0)
+        t = run(learner, t, 10, 0.0, on=False)
+        again = learning.LoadLearner.from_dict(learner.to_dict(), "sensor.ups", 10)
+        t = run(again, t + timedelta(minutes=5), 5, 0.0, on=False)
+        t = run(again, t, 20, 240.0)
+        run(again, t, 5, 100.0)
+        event = again.catch_ups[-1]
+        self.assertEqual(event["before_w"], 100.0)
+        self.assertEqual(event["off_s"], 20 * 60)
+
     def test_shed_again_while_recharging(self):
         learner = learning.LoadLearner("sensor.ups", standby_w=10)
         t = run(learner, T0, 40, 100.0)

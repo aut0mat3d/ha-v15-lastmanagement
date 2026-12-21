@@ -120,7 +120,10 @@ class LoadLearner:
                      "minutes": [round(m, 1) for m in self._phase["minutes"]]}
         return {"sensor": self.sensor, "samples": [round(w, 1) for w in self.samples],
                 "max_running": self.max_running, "catch_ups": list(self.catch_ups),
-                "phase": phase}
+                "phase": phase,
+                # an off time that spans a restart keeps the power at switch-off
+                "off": ({"since": self._off_since.isoformat(), "before_w": self._before_w}
+                        if self._last_on is False and self._off_since else None)}
 
     @classmethod
     def from_dict(cls, data, sensor, standby_w):
@@ -149,6 +152,14 @@ class LoadLearner:
                 learner._last_on = True
         except (KeyError, TypeError, ValueError):
             learner._phase = None
+        off = data.get("off")
+        try:
+            if isinstance(off, dict) and learner._phase is None:
+                learner._off_since = datetime.fromisoformat(off["since"])
+                learner._before_w = off.get("before_w") if _plausible(off.get("before_w")) else None
+                learner._last_on = False
+        except (KeyError, TypeError, ValueError):
+            learner._off_since = None
         return learner
 
     # --- observation -------------------------------------------------------
