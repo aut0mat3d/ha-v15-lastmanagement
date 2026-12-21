@@ -193,3 +193,21 @@ class TestLoadDetails3b(unittest.TestCase):
             "2": sub({"switch_entity": "switch.old", "priority": 2})})
         details = loads.load_settings(entry)["load_details"]
         self.assertEqual(details, {"switch.ps": {"load_type": "deferrable", "max_deficit_wh": 250}})
+
+
+class TestTitleParsing(unittest.TestCase):
+    def test_each_decoration_on_its_own(self):
+        parse = loads.parse_title
+        self.assertEqual(parse("2 · Kühlschrank KG 1 · 60 W · 📈"), ("Kühlschrank KG 1", 2, 60.0))
+        self.assertEqual(parse("Kühlschrank KG 1 · 60 W · 📈"), ("Kühlschrank KG 1", None, 60.0))
+        self.assertEqual(parse("4 · Kühlschrank KG 1"), ("Kühlschrank KG 1", 4, None))
+        self.assertEqual(parse("2 · Kühl · Gefrier · 80,5 W · 🔋 · 📈"), ("Kühl · Gefrier", 2, 80.5))
+        self.assertEqual(parse("0 · K · 5 W"), ("K", None, None))
+        self.assertEqual(parse("12"), ("12", None, None))
+
+    def test_title_changes(self):
+        load = {"priority": 2, "shed_watts": 60}
+        self.assertEqual(loads.title_changes("2 · A · 60 W · 📈", load), ("A", {}))
+        self.assertEqual(loads.title_changes("A", load), ("A", {}))
+        self.assertEqual(loads.title_changes("5 · A · 75 W", load),
+                         ("A", {"priority": 5, "shed_watts": 75.0}))

@@ -517,3 +517,25 @@ async def test_migration_1_2_to_1_3_moves_min_off_into_loads(hass: HomeAssistant
     assert entry.options[CONF_RESTORE_MIN_OFF] == 240  # Home Connect minimum pause
     monitor = hass.data[DOMAIN][entry.entry_id]
     assert monitor._min_off_s(SW[0]) == 240
+
+
+async def test_rename_dialog_edits_priority_and_power(hass: HomeAssistant):
+    """HA's rename dialog offers the whole title: edited numbers are taken over,
+    removed decorations are rebuilt, invalid values keep the stored ones."""
+    entry = await setup_legacy(hass)
+    sub = loads_of(entry)[1]
+
+    async def rename(title):
+        hass.config_entries.async_update_subentry(entry, entry.subentries[sub.subentry_id], title=title)
+        await hass.async_block_till_done()
+        return entry.subentries[sub.subentry_id]
+
+    renamed = await rename("Fridge · 200 W · 📈")  # number removed: no doubled suffix
+    assert renamed.title == "2 · Fridge · 200 W · 📈"
+    renamed = await rename("7 · Fridge · 90 W · 📈")
+    assert renamed.data["priority"] == 7 and renamed.data["shed_watts"] == 90
+    assert renamed.title == "7 · Fridge · 90 W · 📈"
+    assert hass.data[DOMAIN][entry.entry_id].load_entities[-1] == SW[1]
+    renamed = await rename("0 · Fridge · 5 W")  # invalid: stored values stay
+    assert renamed.data["priority"] == 7 and renamed.data["shed_watts"] == 90
+    assert renamed.title == "7 · Fridge · 90 W · 📈"

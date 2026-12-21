@@ -292,13 +292,49 @@ def next_priority(loads):
 # Subentry title: "<priority> · <name> · <W> W · 🔋 · 📈". HA shows only the
 # title per subentry, so the key facts go there. The name part is kept when
 # the user renames the subentry in HA; only prefix and suffix are rebuilt.
-_TITLE = re.compile(
-    r"^\d+ · (?P<name>.*?)(?: · \d+(?:\.\d+)? W)?(?: · 🔋)?(?: · 📈)?$")
+_WATTS_PART = re.compile(r"^(\d+(?:[.,]\d+)?)\s*W$")
+_MARKS = (DEFERRABLE_MARK, SENSOR_MARK)
+
+
+def parse_title(title):
+    """Split a (possibly user-edited) title into (name, priority, watts).
+
+    Every decoration is recognised on its own, whichever parts the user
+    kept: a leading number, a trailing "<n> W" and the marks. Priority and
+    watts are None when absent or invalid; the name is never empty.
+    """
+    parts = [part.strip() for part in (title or "").split("·")]
+    parts = [part for part in parts if part]
+    priority = watts = None
+    while len(parts) > 1 and parts[-1] in _MARKS:
+        parts.pop()
+    if len(parts) > 1:
+        match = _WATTS_PART.match(parts[-1])
+        if match:
+            watts = _valid_watts(match.group(1).replace(",", "."))
+            parts.pop()
+    while len(parts) > 1 and parts[-1] in _MARKS:
+        parts.pop()
+    if len(parts) > 1 and parts[0].isdigit():
+        value = int(parts.pop(0))
+        priority = value if 1 <= value <= 999 else None
+    return " · ".join(parts) or (title or ""), priority, watts
 
 
 def base_name(title):
-    match = _TITLE.match(title or "")
-    return match.group("name") if match else (title or "")
+    return parse_title(title)[0]
+
+
+def title_changes(title, load):
+    """(name, changed data) after an HA rename: an edited priority or power in
+    the title is taken over, invalid or removed values keep the stored ones."""
+    name, priority, watts = parse_title(title)
+    changes = {}
+    if priority is not None and priority != load.get(CONF_PRIORITY):
+        changes[CONF_PRIORITY] = priority
+    if watts is not None and watts != _valid_watts(load.get(CONF_SHED_W)):
+        changes[CONF_SHED_W] = watts
+    return name, changes
 
 
 def load_title(name, load):

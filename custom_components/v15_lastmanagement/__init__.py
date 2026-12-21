@@ -9,7 +9,7 @@ from .coordinator import V15Monitor
 from .config_flow import switch_title
 from .loads import (
     SUBENTRY_LOAD, CONF_SWITCH, CONF_MIN_OFF_MIN, migrate_legacy, migrated_min_off_minutes,
-    base_name, load_title,
+    base_name, load_title, title_changes,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -18,14 +18,29 @@ PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.
 
 
 def _normalize_load_titles(hass, entry):
-    """Rebuild "<prio> · <name> · <W> W · 📈" (e.g. after an HA rename).
+    """Rebuild "<prio> · <name> · <W> W · 🔋 · 📈" (e.g. after an HA rename).
 
-    Runs before the update listener is registered, so it does not reload.
+    The rename dialog offers the whole title: an edited priority or power is
+    taken over, everything else is rebuilt from the stored values. Runs
+    before the update listener is registered, so it does not reload.
     """
+    # Titles V15 built in this HA runtime. Only a title that differs from the
+    # one V15 built is a user rename; otherwise the stored data wins (a rename
+    # reloads the entry at once, so no record is lost to a restart).
+    built = hass.data.setdefault(f"{DOMAIN}_titles", {})
     for sub in entry.get_subentries_of_type(SUBENTRY_LOAD):
-        title = load_title(base_name(sub.title), sub.data)
-        if title != sub.title:
+        renamed = sub.subentry_id in built and built[sub.subentry_id] != sub.title
+        name, changes = title_changes(sub.title, sub.data)
+        if not renamed:
+            changes = {}
+        data = {**sub.data, **changes}
+        title = load_title(name, data)
+        if changes:
+            hass.config_entries.async_update_subentry(entry, sub, data=data, title=title)
+            _LOGGER.info("V15: %s changed via rename: %s", name, changes)
+        elif title != sub.title:
             hass.config_entries.async_update_subentry(entry, sub, title=title)
+        built[sub.subentry_id] = title
 
 
 async def async_setup_entry(hass, entry):
