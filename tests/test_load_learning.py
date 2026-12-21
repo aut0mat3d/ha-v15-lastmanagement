@@ -268,6 +268,12 @@ class TestEffectivePowers(unittest.TestCase):
         eff = learning.effective_powers(load, {"catch_up_w": None, "highest_w": 393.2})
         self.assertEqual((eff["restore_w"], eff["restore_source"]), (393.2, "provisional"))
 
+    def test_restore_falls_back_to_p95_of_learned_shed_power(self):
+        load = {"power_sensor": "sensor.f", "shed_watts": 100, "shed_from_measurement": True}
+        eff = learning.effective_powers(load, self.LEARNED)
+        self.assertEqual((eff["shed_w"], eff["restore_w"], eff["restore_source"]),
+                         (100.0, 130.0, "learned"))
+
     def test_without_sensor_flags_have_no_effect(self):
         load = {"shed_watts": 90, "shed_from_measurement": True, "restore_from_measurement": True}
         eff = learning.effective_powers(load, self.LEARNED)

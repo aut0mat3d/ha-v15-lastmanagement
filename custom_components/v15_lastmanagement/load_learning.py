@@ -383,8 +383,13 @@ def effective_powers(load, learned):
     if restore is None and entered_restore is not None:
         restore, restore_source = entered_restore, SOURCE_ENTERED
     if restore is None and shed is not None:
-        # Empty restore power = power when shedding (as in 3a).
+        # Empty restore power = power when shedding (as in 3a). A learned
+        # shedding power is a median: for switching back on the p95 applies,
+        # so the check does not get looser than the running power allows.
         restore, restore_source = shed, shed_source
+        p95 = valid(learned.get("p95_w"))
+        if shed_source == SOURCE_LEARNED and p95 is not None and p95 > shed:
+            restore = p95
 
     wants_measurement = has_sensor and (load.get("shed_from_measurement")
                                         or load.get("restore_from_measurement"))
