@@ -2,8 +2,10 @@
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
-    EntitySelector, EntitySelectorConfig, NumberSelector, NumberSelectorConfig, NumberSelectorMode,
+    BooleanSelector, EntitySelector, EntitySelectorConfig, NumberSelector, NumberSelectorConfig,
+    NumberSelectorMode, SelectSelector, SelectSelectorConfig, SelectSelectorMode,
 )
 
 from .const import (
@@ -38,6 +40,12 @@ from homeassistant.helpers import device_registry as dr
 from .loads import (
     SUBENTRY_LOAD, CONF_SWITCH, CONF_PRIORITY, CONF_SHED_W, CONF_POWER_SENSOR,
     LEGACY_KEYS, legacy_loads, next_priority, ordered_loads, base_name, load_title, CONF_NAME,
+    CONF_LOAD_TYPE, LOAD_TYPES, LOAD_SIMPLE, LOAD_DEFERRABLE, CONF_SHED_MEASURED, CONF_RESTORE_W,
+    CONF_RESTORE_MEASURED, CONF_MIN_OFF_MIN, CONF_MIN_ON_MIN, CONF_MAX_OFF_MIN, CONF_MAX_REQUESTS,
+    CONF_QUOTA_H, CONF_MAX_DEFICIT_WH, CONF_QUOTA_WH, CONF_LOSS_PCT, DEFAULT_LOSS_PCT,
+    CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL, SECTION_TIMES, SECTION_ACCOUNT, SECTION_FALLBACK,
+    SECTIONS, DETAIL_KEYS, FALLBACK_NONE, DEFERRABLE_MARK, fallback_capability, flatten_sections,
+    section_values, detail_error, needs_non_critical,
 )
 
 EVCC_OPTION_KEYS = (
@@ -642,23 +650,94 @@ class V15OptionsFlow(config_entries.OptionsFlow):
         )
 
 
-def load_subentry_schema(values):
-    """One shed load: switch, priority (1 = shed first), optional details."""
-    def suggested(key):
-        value = values.get(key)
+def _box(minimum, maximum, step, unit=None):
+    extra = {"unit_of_measurement": unit} if unit else {}
+    return NumberSelector(NumberSelectorConfig(
+        min=minimum, max=maximum, step=step, mode=NumberSelectorMode.BOX, **extra))
+
+
+def load_subentry_schema(values, new=False):
+    """One shed load: switch, priority (1 = shed first), optional details.
+
+    3b settings live in collapsible sections; every one of them is optional
+    and an empty field keeps the behaviour of 3a.
+    """
+    if not any(key in values for key in SECTIONS):
+        values = section_values(values)
+
+    def suggested(key, source=values):
+        value = source.get(key)
         return {"suggested_value": value} if value not in (None, "") else None
+
+    def flag(key, source=values):
+        # New loads: "replace by measurement" checked (takes effect only with a sensor).
+        return bool(source.get(key, new))
+
+    times = values.get(SECTION_TIMES) or {}
+    account = values.get(SECTION_ACCOUNT) or {}
+    fallback = values.get(SECTION_FALLBACK) or {}
     return vol.Schema({
         vol.Required(CONF_SWITCH, default=values.get(CONF_SWITCH, vol.UNDEFINED)):
             EntitySelector(EntitySelectorConfig(domain="switch")),
         vol.Required(CONF_PRIORITY, default=values.get(CONF_PRIORITY, 1)):
             vol.All(vol.Coerce(int), vol.Range(min=1, max=999)),
+        vol.Required(CONF_LOAD_TYPE, default=values.get(CONF_LOAD_TYPE, LOAD_SIMPLE)):
+            SelectSelector(SelectSelectorConfig(
+                options=list(LOAD_TYPES), mode=SelectSelectorMode.LIST,
+                translation_key=CONF_LOAD_TYPE)),
         vol.Optional(CONF_POWER_SENSOR, description=suggested(CONF_POWER_SENSOR)):
             EntitySelector(EntitySelectorConfig(domain="sensor")),
         vol.Optional(CONF_SHED_W, description=suggested(CONF_SHED_W)):
-            NumberSelector(NumberSelectorConfig(
-                min=10, max=25000, step=1, mode=NumberSelectorMode.BOX,
-                unit_of_measurement="W")),
+            _box(10, 25000, 1, "W"),
+        vol.Optional(CONF_SHED_MEASURED, default=flag(CONF_SHED_MEASURED)): BooleanSelector(),
+        vol.Optional(CONF_RESTORE_W, description=suggested(CONF_RESTORE_W)):
+            _box(10, 25000, 1, "W"),
+        vol.Optional(CONF_RESTORE_MEASURED, default=flag(CONF_RESTORE_MEASURED)): BooleanSelector(),
+        vol.Optional(SECTION_TIMES): section(vol.Schema({
+            vol.Optional(CONF_MIN_OFF_MIN, description=suggested(CONF_MIN_OFF_MIN, times)):
+                _box(0, 1440, 1, "min"),
+            vol.Optional(CONF_MIN_ON_MIN, description=suggested(CONF_MIN_ON_MIN, times)):
+                _box(0, 1440, 1, "min"),
+            vol.Optional(CONF_MAX_OFF_MIN, description=suggested(CONF_MAX_OFF_MIN, times)):
+                _box(1, 1440, 1, "min"),
+            vol.Optional(CONF_MAX_REQUESTS, description=suggested(CONF_MAX_REQUESTS, times)):
+                _box(0, 1000, 1),
+            vol.Optional(CONF_QUOTA_H, description=suggested(CONF_QUOTA_H, times)):
+                _box(0.1, 24, 0.1, "h"),
+        }), {"collapsed": not times}),
+        vol.Optional(SECTION_ACCOUNT): section(vol.Schema({
+            vol.Optional(CONF_MAX_DEFICIT_WH, description=suggested(CONF_MAX_DEFICIT_WH, account)):
+                _box(10, 100000, 1, "Wh"),
+            vol.Optional(CONF_QUOTA_WH, description=suggested(CONF_QUOTA_WH, account)):
+                _box(10, 1000000, 1, "Wh"),
+            vol.Optional(CONF_LOSS_PCT, default=account.get(CONF_LOSS_PCT, DEFAULT_LOSS_PCT)):
+                _box(0, 60, 1, "%"),
+        }), {"collapsed": not account}),
+        vol.Optional(SECTION_FALLBACK): section(vol.Schema({
+            vol.Optional(CONF_DEVICE_FALLBACK, default=bool(fallback.get(CONF_DEVICE_FALLBACK))):
+                BooleanSelector(),
+            vol.Optional(CONF_NON_CRITICAL, default=bool(fallback.get(CONF_NON_CRITICAL))):
+                BooleanSelector(),
+        }), {"collapsed": False}),
     })
+
+
+def switch_capability(hass, entity_id):
+    """Device-side fallback offered by the integration behind a switch."""
+    entry = er.async_get(hass).async_get(entity_id) if entity_id else None
+    if entry is None:
+        return FALLBACK_NONE
+    gen = None
+    if entry.platform == "shelly" and entry.config_entry_id:
+        config_entry = hass.config_entries.async_get_entry(entry.config_entry_id)
+        gen = config_entry.data.get("gen") if config_entry else None
+    return fallback_capability(entry.platform, gen)
+
+
+def capability_text(capability):
+    """Language-neutral placeholder text."""
+    return {"shelly": "Shelly (toggle_after)", "tasmota": "Tasmota (RuleTimer)"}.get(
+        capability, "–")
 
 
 def priority_labels(subentries):
@@ -670,13 +749,21 @@ def priority_labels(subentries):
 
 def priority_overview(subentries):
     """Markdown table of all loads in shedding order."""
-    rows = ["| Prio | Name | W | Sensor |", "|---|---|---|---|"]
+    rows = ["| Prio | Name | W | Sensor | 🔋 | 🛟 |", "|---|---|---|---|---|---|"]
     for sub in subentries:
         watts = sub.data.get(CONF_SHED_W)
-        rows.append("| {} | {} | {} | {} |".format(
+        if sub.data.get(CONF_DEVICE_FALLBACK):
+            guard = "✓"
+        elif sub.data.get(CONF_NON_CRITICAL):
+            guard = "–"
+        else:
+            guard = "⚠"  # no device fallback and not confirmed as non-critical
+        rows.append("| {} | {} | {} | {} | {} | {} |".format(
             sub.data.get(CONF_PRIORITY, "?"), base_name(sub.title),
             f"{watts:g}" if watts is not None else "–",
-            "📈" if sub.data.get(CONF_POWER_SENSOR) else "–"))
+            "📈" if sub.data.get(CONF_POWER_SENSOR) else "–",
+            DEFERRABLE_MARK if sub.data.get(CONF_LOAD_TYPE) == LOAD_DEFERRABLE else "–",
+            guard))
     return "\n".join(rows)
 
 
@@ -699,12 +786,27 @@ def load_subentry_error(data, entry, own_id=None):
 class V15LoadSubentryFlow(config_entries.ConfigSubentryFlow):
     """Add or edit one shed load ("Verbraucher")."""
 
+    def _check(self, data, entry, own_id=None, require_confirmation=True):
+        error = load_subentry_error(data, entry, own_id)
+        if error:
+            return error
+        capability = switch_capability(self.hass, data[CONF_SWITCH])
+        error = detail_error(data, capability)
+        if error:
+            return error
+        if require_confirmation and needs_non_critical(data, capability):
+            return "non_critical_required"
+        return None
+
+    def _placeholders(self, switch):
+        return {"fallback": capability_text(switch_capability(self.hass, switch))}
+
     async def async_step_user(self, user_input=None):
         entry = self._get_entry()
         errors = {}
         if user_input is not None:
-            data = {k: v for k, v in user_input.items() if v not in (None, "")}
-            error = load_subentry_error(data, entry)
+            data = flatten_sections(user_input)
+            error = self._check(data, entry)
             if error is None:
                 return self.async_create_entry(
                     title=load_title(switch_title(self.hass, data[CONF_SWITCH]), data),
@@ -713,15 +815,19 @@ class V15LoadSubentryFlow(config_entries.ConfigSubentryFlow):
         loads = [dict(sub.data) for sub in entry.get_subentries_of_type(SUBENTRY_LOAD)]
         values = user_input or {CONF_PRIORITY: next_priority(loads)}
         return self.async_show_form(
-            step_id="user", data_schema=load_subentry_schema(values), errors=errors)
+            step_id="user", data_schema=load_subentry_schema(values, new=True), errors=errors,
+            description_placeholders=self._placeholders((user_input or {}).get(CONF_SWITCH)))
 
     async def async_step_reconfigure(self, user_input=None):
         entry = self._get_entry()
         subentry = self._get_reconfigure_subentry()
         errors = {}
+        # Loads from before 3b only get a hint, no forced confirmation.
+        legacy = not any(key in subentry.data for key in DETAIL_KEYS)
         if user_input is not None:
-            data = {k: v for k, v in user_input.items() if v not in (None, "")}
-            error = load_subentry_error(data, entry, subentry.subentry_id)
+            data = flatten_sections(user_input)
+            error = self._check(data, entry, subentry.subentry_id,
+                                require_confirmation=not legacy)
             if error is None:
                 # Keep a name given via HA "rename" unless the switch changed.
                 name = (base_name(subentry.title)
@@ -734,4 +840,6 @@ class V15LoadSubentryFlow(config_entries.ConfigSubentryFlow):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=load_subentry_schema(user_input or dict(subentry.data)),
-            errors=errors)
+            errors=errors,
+            description_placeholders=self._placeholders(
+                (user_input or subentry.data).get(CONF_SWITCH)))

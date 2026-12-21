@@ -113,3 +113,26 @@ class TestFlowTranslations(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestLoadFormTranslations3b(unittest.TestCase):
+    def test_load_form_sections_complete_in_both_languages(self):
+        root = ROOT
+        files = {name: json.loads((root/"translations"/f"{name}.json").read_text())
+                 for name in ("de", "en")}
+        for name, content in files.items():
+            load = content["config_subentries"]["load"]
+            for step in ("user", "reconfigure"):
+                with self.subTest(language=name, step=step):
+                    form = load["step"][step]
+                    self.assertEqual(set(form["data"]), set(form["data_description"]))
+                    self.assertIn("{fallback}", form["description"])
+                    self.assertEqual(set(form["sections"]), {"times", "energy_account", "fallback"})
+                    for sec in form["sections"].values():
+                        self.assertTrue(sec["name"])
+                        self.assertEqual(set(sec["data"]), set(sec["data_description"]))
+            self.assertEqual(set(content["selector"]["load_type"]["options"]),
+                             {"simple", "deferrable"})
+        de, en = (files[n]["config_subentries"]["load"] for n in ("de", "en"))
+        self.assertEqual(set(de["error"]), set(en["error"]))
+        self.assertEqual(de["step"]["user"]["sections"].keys(), en["step"]["user"]["sections"].keys())

@@ -16,10 +16,130 @@ CONF_SWITCH = "switch_entity"
 CONF_PRIORITY = "priority"
 CONF_SHED_W = "shed_watts"  # running power (no startup peak), also used for restoration
 CONF_POWER_SENSOR = "power_sensor"
+
+# 3b: per-load details. Every key is optional; an absent key means the
+# behaviour of 3a (simple load, entered values only, global times).
+CONF_LOAD_TYPE = "load_type"
+LOAD_SIMPLE = "simple"          # shedding means doing without
+LOAD_DEFERRABLE = "deferrable"  # shedding means postponing (storage-like)
+LOAD_TYPES = (LOAD_SIMPLE, LOAD_DEFERRABLE)
+CONF_SHED_MEASURED = "shed_from_measurement"
+CONF_RESTORE_W = "restore_watts"  # empty = shed_watts
+CONF_RESTORE_MEASURED = "restore_from_measurement"
+CONF_MIN_OFF_MIN = "min_off_minutes"
+CONF_MIN_ON_MIN = "min_on_minutes"
+CONF_MAX_OFF_MIN = "max_off_minutes"
+CONF_MAX_REQUESTS = "max_requests_per_day"  # empty/0 = unlimited
+CONF_QUOTA_H = "daily_quota_hours"
+CONF_MAX_DEFICIT_WH = "max_deficit_wh"
+CONF_QUOTA_WH = "daily_quota_wh"
+CONF_LOSS_PCT = "charge_loss_percent"
+DEFAULT_LOSS_PCT = 25
+CONF_DEVICE_FALLBACK = "device_fallback"
+CONF_NON_CRITICAL = "non_critical"
+
+SECTION_TIMES = "times"
+SECTION_ACCOUNT = "energy_account"
+SECTION_FALLBACK = "fallback"
+SECTIONS = {
+    SECTION_TIMES: (CONF_MIN_OFF_MIN, CONF_MIN_ON_MIN, CONF_MAX_OFF_MIN,
+                    CONF_MAX_REQUESTS, CONF_QUOTA_H),
+    SECTION_ACCOUNT: (CONF_MAX_DEFICIT_WH, CONF_QUOTA_WH, CONF_LOSS_PCT),
+    SECTION_FALLBACK: (CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL),
+}
+ACCOUNT_KEYS = SECTIONS[SECTION_ACCOUNT]
+BOOL_KEYS = (CONF_SHED_MEASURED, CONF_RESTORE_MEASURED, CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL)
+DETAIL_KEYS = (CONF_LOAD_TYPE, CONF_SHED_MEASURED, CONF_RESTORE_W, CONF_RESTORE_MEASURED,
+               *SECTIONS[SECTION_TIMES], *ACCOUNT_KEYS, CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL)
+
+# Device-side fallback ("lease"): the device switches itself on again unless
+# V15 renews the permission in time.
+FALLBACK_SHELLY = "shelly"    # Gen2+: Switch.Set with toggle_after
+FALLBACK_TASMOTA = "tasmota"  # standard rule with RuleTimer, set up by V15
+FALLBACK_NONE = "none"
+DEFERRABLE_MARK = "🔋"
 # Language-neutral mark for "power sensor configured" (titles are not translated).
 SENSOR_MARK = "📈"
 
 LEGACY_KEYS = (CONF_LOADS, CONF_RESTORE_POWERS, CONF_LOAD_POWER_SENSORS)
+CONF_LOAD_DETAILS = "load_details"  # flat key for the coordinator: switch -> details
+
+
+def fallback_capability(platform, shelly_gen=None):
+    """Device-side fallback a switch platform offers (pure, no HA access)."""
+    if platform == "shelly" and isinstance(shelly_gen, int) and shelly_gen >= 2:
+        return FALLBACK_SHELLY
+    if platform == "tasmota":
+        return FALLBACK_TASMOTA
+    return FALLBACK_NONE
+
+
+def flatten_sections(user_input):
+    """Form input (with sections) -> flat subentry data without empty values.
+
+    Keys equal to the 3a behaviour are dropped, so a load saved without new
+    settings stores exactly what 3a stored.
+    """
+    flat = {}
+    for key, value in (user_input or {}).items():
+        if key in SECTIONS and isinstance(value, dict):
+            flat.update(value)
+        else:
+            flat[key] = value
+    data = {k: v for k, v in flat.items() if v not in (None, "")}
+    if not data.get(CONF_POWER_SENSOR):
+        # "Replace by measurement" needs a sensor; checked by default for new loads.
+        data.pop(CONF_SHED_MEASURED, None)
+        data.pop(CONF_RESTORE_MEASURED, None)
+    for key in BOOL_KEYS:
+        if data.get(key) is False:
+            data.pop(key)
+    if data.get(CONF_LOAD_TYPE, LOAD_SIMPLE) == LOAD_SIMPLE:
+        data.pop(CONF_LOAD_TYPE, None)
+        for key in ACCOUNT_KEYS:
+            data.pop(key, None)
+    if data.get(CONF_MAX_REQUESTS) in (0, 0.0):
+        data.pop(CONF_MAX_REQUESTS)
+    for key in (CONF_MIN_OFF_MIN, CONF_MIN_ON_MIN, CONF_MAX_OFF_MIN, CONF_MAX_REQUESTS):
+        if key in data:
+            data[key] = int(data[key])
+    return data
+
+
+def section_values(data):
+    """Flat subentry data -> form values with sections (for suggested values)."""
+    values = {k: v for k, v in data.items()
+              if not any(k in keys for keys in SECTIONS.values())}
+    for section, keys in SECTIONS.items():
+        values[section] = {k: data[k] for k in keys if k in data}
+    return values
+
+
+def detail_error(data, capability):
+    """Plausibility of the 3b settings; None if fine, else an error key."""
+    deferrable = data.get(CONF_LOAD_TYPE) == LOAD_DEFERRABLE
+    if deferrable and not data.get(CONF_POWER_SENSOR):
+        return "deferrable_needs_sensor"
+    if deferrable and not data.get(CONF_MAX_DEFICIT_WH) and not data.get(CONF_MAX_OFF_MIN):
+        return "deferrable_needs_limit"
+    if (not data.get(CONF_SHED_W) and not data.get(CONF_SHED_MEASURED)
+            and (data.get(CONF_RESTORE_W) or data.get(CONF_RESTORE_MEASURED))):
+        return "restore_without_shed_power"
+    min_off, max_off = data.get(CONF_MIN_OFF_MIN), data.get(CONF_MAX_OFF_MIN)
+    if min_off and max_off and min_off > max_off:
+        return "min_off_above_max_off"
+    if data.get(CONF_DEVICE_FALLBACK):
+        if capability == FALLBACK_NONE:
+            return "fallback_not_supported"
+        if not max_off:
+            return "fallback_needs_max_off"
+    return None
+
+
+def needs_non_critical(data, capability):
+    """A load without working device fallback must be confirmed as non-critical."""
+    protected = data.get(CONF_DEVICE_FALLBACK) and capability != FALLBACK_NONE
+    return not protected and not data.get(CONF_NON_CRITICAL)
 
 
 def _valid_watts(value):
@@ -86,7 +206,7 @@ def ordered_loads(loads):
 
 def flat_settings(loads):
     """Classic flat keys as consumed by the coordinator."""
-    switches, powers, sensors = [], {}, {}
+    switches, powers, sensors, details = [], {}, {}, {}
     for load in ordered_loads(loads):
         switch = load.get(CONF_SWITCH)
         if not isinstance(switch, str) or switch in switches:
@@ -98,8 +218,11 @@ def flat_settings(loads):
         sensor = load.get(CONF_POWER_SENSOR)
         if isinstance(sensor, str) and sensor:
             sensors[switch] = sensor
+        detail = {k: load[k] for k in DETAIL_KEYS if k in load}
+        if detail:
+            details[switch] = detail
     return {CONF_LOADS: switches, CONF_RESTORE_POWERS: powers,
-            CONF_LOAD_POWER_SENSORS: sensors}
+            CONF_LOAD_POWER_SENSORS: sensors, CONF_LOAD_DETAILS: details}
 
 
 def load_settings(entry):
@@ -127,10 +250,11 @@ def next_priority(loads):
     return max(prios, default=0) + 1
 
 
-# Subentry title: "<priority> · <name> · <W> W · 📈". HA shows only the
+# Subentry title: "<priority> · <name> · <W> W · 🔋 · 📈". HA shows only the
 # title per subentry, so the key facts go there. The name part is kept when
 # the user renames the subentry in HA; only prefix and suffix are rebuilt.
-_TITLE = re.compile(r"^\d+ · (?P<name>.*?)(?: · \d+(?:\.\d+)? W)?(?: · 📈)?$")
+_TITLE = re.compile(
+    r"^\d+ · (?P<name>.*?)(?: · \d+(?:\.\d+)? W)?(?: · 🔋)?(?: · 📈)?$")
 
 
 def base_name(title):
@@ -143,6 +267,8 @@ def load_title(name, load):
     watts = _valid_watts(load.get(CONF_SHED_W))
     if watts is not None:
         parts.append(f"{watts:g} W")
+    if load.get(CONF_LOAD_TYPE) == LOAD_DEFERRABLE:
+        parts.append(DEFERRABLE_MARK)
     if load.get(CONF_POWER_SENSOR):
         parts.append(SENSOR_MARK)
     return " · ".join(parts)

@@ -212,7 +212,7 @@
       },
       "priorities": {
         "title": "Prioritäten der Verbraucher",
-        "description": "Abwurfreihenfolge: 1 = wird zuerst abgeworfen. Gleiche Zahlen bilden eine Stufe, innerhalb einer Stufe gilt die alphabetische Reihenfolge der Namen (wie in der Liste). Zahlen ändern und speichern – die Verbraucher selbst bleiben unverändert.\n\n{overview}"
+        "description": "Abwurfreihenfolge: 1 = wird zuerst abgeworfen. Gleiche Zahlen bilden eine Stufe, innerhalb einer Stufe gilt die alphabetische Reihenfolge der Namen (wie in der Liste). Zahlen ändern und speichern – die Verbraucher selbst bleiben unverändert.\n\n{overview}\n\n📈 Leistungssensor · 🔋 nachholend · 🛟 ✓ Rückfallebene am Gerät, – unkritisch bestätigt, ⚠ weder noch (vor 3b angelegt – bitte prüfen)"
       },
       "restore": {
         "title": "Geschätzte Leistungsaufnahme der Verbraucher (W)",
@@ -374,44 +374,167 @@
       "step": {
         "user": {
           "title": "Verbraucher hinzufügen",
-          "description": "Nur unkritische, bewusst freigegebene Schalter auswählen.",
+          "description": "Rückfallebene am Gerät für den gewählten Schalter: **{fallback}**. Alle Angaben außer Schalter und Priorität sind optional – leere Felder verhalten sich wie bisher.",
           "data": {
             "switch_entity": "Schalter",
             "priority": "Priorität",
+            "load_type": "Lastart",
             "power_sensor": "Leistungssensor 📈 (optional)",
-            "shed_watts": "Leistung Abwerfen (W)"
+            "shed_watts": "Leistung Abwerfen (W)",
+            "shed_from_measurement": "Leistung Abwerfen durch Messung ersetzen",
+            "restore_watts": "Leistung Wiedereinschalten (W)",
+            "restore_from_measurement": "Leistung Wiedereinschalten durch Messung ersetzen"
           },
           "data_description": {
             "switch_entity": "Schalter, den V15 ausschalten darf.",
             "priority": "1 = wird zuerst abgeworfen. Bei gleichen Werten gilt die alphabetische Reihenfolge der Namen, wie in der Liste.",
-            "power_sensor": "Misst die tatsächliche Leistung dieses Verbrauchers (W oder kW). Wird nur bei dynamischer Auswahl genutzt. Nie der Netzsensor; je Verbraucher ein eigener Sensor.",
-            "shed_watts": "Leistung, die der Verbraucher im normalen Betrieb zieht – keine Anlaufspitze (es zählt der Viertelstunden-Mittelwert). Wird auch verwendet, um vor dem Wiedereinschalten das Restbudget zu prüfen."
+            "load_type": "Einfach: Abwerfen heißt Verzicht (Heizpatrone, Lüftung). Nachholend: Abwerfen heißt Verschieben – das Gerät holt die Energie danach nach (Powerstation, Akku-Lader, Kühlgerät, Boiler); braucht einen Leistungssensor.",
+            "power_sensor": "Misst die tatsächliche Leistung dieses Verbrauchers (W oder kW). Nie der Netzsensor; je Verbraucher ein eigener Sensor.",
+            "shed_watts": "Leistung im normalen Betrieb – keine Anlaufspitze (es zählt der Viertelstunden-Mittelwert). Gilt auch für das Wiedereinschalten, wenn dort nichts eingetragen ist.",
+            "shed_from_measurement": "Mit Leistungssensor: V15 verwendet die gemessene bzw. gelernte Leistung, die Eingabe bleibt Rückfallwert. Ohne Eingabe wird der Verbraucher erst genutzt, wenn ein plausibler Messwert vorliegt.",
+            "restore_watts": "Leistung direkt nach dem Wiedereinschalten, z. B. Nachladen einer Powerstation (240 W statt 100 W im Betrieb). Leer = Leistung Abwerfen.",
+            "restore_from_measurement": "Mit Leistungssensor: V15 lernt die Nachholleistung aus den ersten Minuten nach dem Wiedereinschalten (Median, mindestens 3 Vorgänge); bis dahin gilt die höchste plausible Messung."
+          },
+          "sections": {
+            "times": {
+              "name": "Zeiten und Grenzen",
+              "description": "Zusätzlich zu den allgemeinen Einstellungen; es gilt jeweils der strengere Wert. Leer = keine Grenze.",
+              "data": {
+                "min_off_minutes": "Mindest-Ausschaltzeit (min)",
+                "min_on_minutes": "Mindest-Einschaltzeit (min)",
+                "max_off_minutes": "Maximale Ausschaltzeit (min)",
+                "max_requests_per_day": "Maximale Anforderungen je Tag",
+                "daily_quota_hours": "Tageskontingent (h)"
+              },
+              "data_description": {
+                "min_off_minutes": "So lange bleibt der Verbraucher nach dem Abwerfen mindestens aus (Geräteschutz, z. B. Ruhezeit Verdichter).",
+                "min_on_minutes": "So lange bleibt der Verbraucher nach dem Wiedereinschalten mindestens ein, bevor er erneut abgeworfen werden darf.",
+                "max_off_minutes": "Je Abwurf. Danach wird der Verbraucher wieder eingeschaltet und steht bis zum Ende der Mindest-Einschaltzeit nicht mehr zum Abwerfen zur Verfügung. Bei Rückfallebene am Gerät auch die harte Obergrenze im Gerät.",
+                "max_requests_per_day": "Wie oft der Verbraucher pro Kalendertag abgeworfen werden darf. Leer oder 0 = keine Obergrenze.",
+                "daily_quota_hours": "Summe der Ausschaltzeiten pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung."
+              }
+            },
+            "energy_account": {
+              "name": "Energiekonto (nur nachholend)",
+              "description": "Für Verbraucher, die nach dem Abwerfen nachladen. V15 schätzt das Defizit während des Abwurfs und misst das Nachholen.",
+              "data": {
+                "max_deficit_wh": "Maximales Defizit (Wh)",
+                "daily_quota_wh": "Tageskontingent (Wh)",
+                "charge_loss_percent": "Ladeverluste (%)"
+              },
+              "data_description": {
+                "max_deficit_wh": "Wie viel Energie höchstens fehlen darf, z. B. 250 Wh einer 512-Wh-Powerstation – der Rest bleibt Reserve. Ist es erreicht, wird der Verbraucher wieder eingeschaltet.",
+                "daily_quota_wh": "Abgeworfene Energie pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.",
+                "charge_loss_percent": "Geschätzte Verluste beim Nachladen; Startwert, V15 korrigiert ihn aus den Messungen. Richtwerte: Powerstation 25 %, Akku-Lader 15 %, Kühlgerät/Boiler 0 %."
+              }
+            },
+            "fallback": {
+              "name": "Rückfallebene",
+              "description": "Schaltet das Gerät selbst wieder ein, wenn V15 die Erlaubnis nicht rechtzeitig erneuert (Home Assistant weg, Netzwerk gestört).",
+              "data": {
+                "device_fallback": "Rückfallebene am Gerät verwenden",
+                "non_critical": "Unkritisch – darf bei Ausfall von Home Assistant beliebig lange aus bleiben"
+              },
+              "data_description": {
+                "device_fallback": "Nur Shelly (ab Gen2) und Tasmota. V15 gibt beim Abwerfen eine Erlaubnis von 10 Minuten und erneuert sie laufend. Braucht eine maximale Ausschaltzeit.",
+                "non_critical": "Pflicht für neue Verbraucher ohne Rückfallebene am Gerät, z. B. Heizpatrone. Nicht für Kühlgeräte oder Geräte, die etwas Wichtiges versorgen."
+              }
+            }
           }
         },
         "reconfigure": {
           "title": "Verbraucher bearbeiten",
-          "description": "Nur unkritische, bewusst freigegebene Schalter auswählen.",
+          "description": "Rückfallebene am Gerät für den gewählten Schalter: **{fallback}**. Alle Angaben außer Schalter und Priorität sind optional – leere Felder verhalten sich wie bisher.",
           "data": {
             "switch_entity": "Schalter",
             "priority": "Priorität",
+            "load_type": "Lastart",
             "power_sensor": "Leistungssensor 📈 (optional)",
-            "shed_watts": "Leistung Abwerfen (W)"
+            "shed_watts": "Leistung Abwerfen (W)",
+            "shed_from_measurement": "Leistung Abwerfen durch Messung ersetzen",
+            "restore_watts": "Leistung Wiedereinschalten (W)",
+            "restore_from_measurement": "Leistung Wiedereinschalten durch Messung ersetzen"
           },
           "data_description": {
             "switch_entity": "Schalter, den V15 ausschalten darf.",
             "priority": "1 = wird zuerst abgeworfen. Bei gleichen Werten gilt die alphabetische Reihenfolge der Namen, wie in der Liste.",
-            "power_sensor": "Misst die tatsächliche Leistung dieses Verbrauchers (W oder kW). Wird nur bei dynamischer Auswahl genutzt. Nie der Netzsensor; je Verbraucher ein eigener Sensor.",
-            "shed_watts": "Leistung, die der Verbraucher im normalen Betrieb zieht – keine Anlaufspitze (es zählt der Viertelstunden-Mittelwert). Wird auch verwendet, um vor dem Wiedereinschalten das Restbudget zu prüfen."
+            "load_type": "Einfach: Abwerfen heißt Verzicht (Heizpatrone, Lüftung). Nachholend: Abwerfen heißt Verschieben – das Gerät holt die Energie danach nach (Powerstation, Akku-Lader, Kühlgerät, Boiler); braucht einen Leistungssensor.",
+            "power_sensor": "Misst die tatsächliche Leistung dieses Verbrauchers (W oder kW). Nie der Netzsensor; je Verbraucher ein eigener Sensor.",
+            "shed_watts": "Leistung im normalen Betrieb – keine Anlaufspitze (es zählt der Viertelstunden-Mittelwert). Gilt auch für das Wiedereinschalten, wenn dort nichts eingetragen ist.",
+            "shed_from_measurement": "Mit Leistungssensor: V15 verwendet die gemessene bzw. gelernte Leistung, die Eingabe bleibt Rückfallwert. Ohne Eingabe wird der Verbraucher erst genutzt, wenn ein plausibler Messwert vorliegt.",
+            "restore_watts": "Leistung direkt nach dem Wiedereinschalten, z. B. Nachladen einer Powerstation (240 W statt 100 W im Betrieb). Leer = Leistung Abwerfen.",
+            "restore_from_measurement": "Mit Leistungssensor: V15 lernt die Nachholleistung aus den ersten Minuten nach dem Wiedereinschalten (Median, mindestens 3 Vorgänge); bis dahin gilt die höchste plausible Messung."
+          },
+          "sections": {
+            "times": {
+              "name": "Zeiten und Grenzen",
+              "description": "Zusätzlich zu den allgemeinen Einstellungen; es gilt jeweils der strengere Wert. Leer = keine Grenze.",
+              "data": {
+                "min_off_minutes": "Mindest-Ausschaltzeit (min)",
+                "min_on_minutes": "Mindest-Einschaltzeit (min)",
+                "max_off_minutes": "Maximale Ausschaltzeit (min)",
+                "max_requests_per_day": "Maximale Anforderungen je Tag",
+                "daily_quota_hours": "Tageskontingent (h)"
+              },
+              "data_description": {
+                "min_off_minutes": "So lange bleibt der Verbraucher nach dem Abwerfen mindestens aus (Geräteschutz, z. B. Ruhezeit Verdichter).",
+                "min_on_minutes": "So lange bleibt der Verbraucher nach dem Wiedereinschalten mindestens ein, bevor er erneut abgeworfen werden darf.",
+                "max_off_minutes": "Je Abwurf. Danach wird der Verbraucher wieder eingeschaltet und steht bis zum Ende der Mindest-Einschaltzeit nicht mehr zum Abwerfen zur Verfügung. Bei Rückfallebene am Gerät auch die harte Obergrenze im Gerät.",
+                "max_requests_per_day": "Wie oft der Verbraucher pro Kalendertag abgeworfen werden darf. Leer oder 0 = keine Obergrenze.",
+                "daily_quota_hours": "Summe der Ausschaltzeiten pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung."
+              }
+            },
+            "energy_account": {
+              "name": "Energiekonto (nur nachholend)",
+              "description": "Für Verbraucher, die nach dem Abwerfen nachladen. V15 schätzt das Defizit während des Abwurfs und misst das Nachholen.",
+              "data": {
+                "max_deficit_wh": "Maximales Defizit (Wh)",
+                "daily_quota_wh": "Tageskontingent (Wh)",
+                "charge_loss_percent": "Ladeverluste (%)"
+              },
+              "data_description": {
+                "max_deficit_wh": "Wie viel Energie höchstens fehlen darf, z. B. 250 Wh einer 512-Wh-Powerstation – der Rest bleibt Reserve. Ist es erreicht, wird der Verbraucher wieder eingeschaltet.",
+                "daily_quota_wh": "Abgeworfene Energie pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.",
+                "charge_loss_percent": "Geschätzte Verluste beim Nachladen; Startwert, V15 korrigiert ihn aus den Messungen. Richtwerte: Powerstation 25 %, Akku-Lader 15 %, Kühlgerät/Boiler 0 %."
+              }
+            },
+            "fallback": {
+              "name": "Rückfallebene",
+              "description": "Schaltet das Gerät selbst wieder ein, wenn V15 die Erlaubnis nicht rechtzeitig erneuert (Home Assistant weg, Netzwerk gestört).",
+              "data": {
+                "device_fallback": "Rückfallebene am Gerät verwenden",
+                "non_critical": "Unkritisch – darf bei Ausfall von Home Assistant beliebig lange aus bleiben"
+              },
+              "data_description": {
+                "device_fallback": "Nur Shelly (ab Gen2) und Tasmota. V15 gibt beim Abwerfen eine Erlaubnis von 10 Minuten und erneuert sie laufend. Braucht eine maximale Ausschaltzeit.",
+                "non_critical": "Pflicht für neue Verbraucher ohne Rückfallebene am Gerät, z. B. Heizpatrone. Nicht für Kühlgeräte oder Geräte, die etwas Wichtiges versorgen."
+              }
+            }
           }
         }
       },
       "error": {
         "load_already_configured": "Dieser Schalter ist bereits als Verbraucher eingetragen.",
-        "load_power_sensor_conflict": "Der Leistungssensor darf nicht der Netzsensor sein und nur einem Verbraucher zugeordnet werden."
+        "load_power_sensor_conflict": "Der Leistungssensor darf nicht der Netzsensor sein und nur einem Verbraucher zugeordnet werden.",
+        "deferrable_needs_sensor": "Lastart „Nachholend“ braucht einen Leistungssensor.",
+        "deferrable_needs_limit": "Lastart „Nachholend“ braucht ein maximales Defizit oder eine maximale Ausschaltzeit.",
+        "restore_without_shed_power": "Leistung Wiedereinschalten ohne Leistung Abwerfen ist nicht möglich – bitte Leistung Abwerfen eintragen oder durch Messung ersetzen.",
+        "min_off_above_max_off": "Die Mindest-Ausschaltzeit ist größer als die maximale Ausschaltzeit.",
+        "fallback_not_supported": "Dieser Schalter bietet keine Rückfallebene am Gerät (nur Shelly ab Gen2 und Tasmota).",
+        "fallback_needs_max_off": "Für die Rückfallebene am Gerät bitte eine maximale Ausschaltzeit eintragen.",
+        "non_critical_required": "Ohne Rückfallebene am Gerät bitte bestätigen, dass der Verbraucher unkritisch ist."
       },
       "abort": {
         "already_configured": "Dieser Schalter ist bereits als Verbraucher eingetragen.",
         "reconfigure_successful": "Verbraucher gespeichert."
+      }
+    }
+  },
+  "selector": {
+    "load_type": {
+      "options": {
+        "simple": "Einfach (Abwerfen = Verzicht)",
+        "deferrable": "Nachholend (Abwerfen = Verschieben) 🔋"
       }
     }
   }
