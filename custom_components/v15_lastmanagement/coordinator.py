@@ -329,7 +329,7 @@ class V15Monitor:
             if switch_on:
                 watts = measured_watts(self.hass.states.get(learner.sensor), now, stale_s,
                                        getattr(state, "last_changed", None))
-            learner.observe(now, switch_on, watts)
+            learner.observe(now, switch_on, watts, getattr(state, "last_changed", None))
             changed = changed or learner.changed
             learner.changed = False
         # Own throttle: Store.async_delay_save restarts its timer on every
@@ -366,6 +366,8 @@ class V15Monitor:
                 "max_w": _round(learned.get("max_w")),
                 "catch_up_w": _round(learned.get("catch_up_w")),
                 "catch_up_events": learned.get("catch_up_events", 0),
+                "state": learner.state() if learner else None,
+                "last_catch_up": learner.catch_ups[-1] if learner and learner.catch_ups else None,
                 "running_minutes": learned.get("samples", 0),
             }
         return overview

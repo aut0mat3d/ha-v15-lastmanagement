@@ -74,7 +74,8 @@ class TestCatchUp(unittest.TestCase):
         self.assertEqual(result["catch_up_events"], 3)
         self.assertAlmostEqual(result["catch_up_w"], 240.0, delta=1)
         event = learner.catch_ups[-1]
-        self.assertTrue(event["settled"])
+        self.assertEqual(event["reason"], "settled")
+        self.assertAlmostEqual(event["before_w"], 100.0)
         self.assertEqual(event["off_s"], 300)
         self.assertAlmostEqual(event["extra_wh"], 140 * 8 / 60, delta=3)
         # Catch-up minutes do not inflate the running power.
@@ -87,14 +88,93 @@ class TestCatchUp(unittest.TestCase):
         run(learner, t, 10, 240.0)
         self.assertEqual(learner.result()["catch_up_events"], 0)
 
-    def test_catch_up_ends_after_15_minutes(self):
+    def test_without_running_power_catch_up_ends_after_15_minutes(self):
         learner = learning.LoadLearner("sensor.ps", standby_w=10)
-        t = run(learner, T0, 40, 100.0)
+        t = run(learner, T0, 1, 100.0)
         t = run(learner, t, 30, 0.0, on=False)
         run(learner, t, 20, 240.0)
         event = learner.catch_ups[-1]
-        self.assertFalse(event["settled"])
+        self.assertEqual(event["reason"], "max")
         self.assertEqual(event["minutes"], 15)
+
+
+class TestCyclingLoads(unittest.TestCase):
+    """Fridges: catch-up power is about the running power, they run longer."""
+
+    def test_compressor_stop_ends_catch_up(self):
+        learner = learning.LoadLearner("sensor.fridge", standby_w=10)
+        t = T0
+        for _ in range(5):  # learn running power: 7 min on, 30 min idle
+            t = run(learner, t, 7, 50.0)
+            t = run(learner, t, 30, 1.0)
+        self.assertEqual(learner.result()["status"], "learned")
+        t = run(learner, t, 40, 0.0, on=False)
+        t = run(learner, t, 12, 52.0)      # runs longer than usual, same power
+        t = run(learner, t, 5, 1.0)        # compressor stops
+        event = learner.catch_ups[-1]
+        self.assertEqual(event["reason"], "cycle_end")
+        self.assertAlmostEqual(event["median_w"], 52.0, delta=0.5)
+        self.assertEqual(event["active_minutes"], 12)
+        self.assertEqual(event["before_w"], 1.0)  # was idle when switched off
+
+    def test_off_since_before_restart_counts(self):
+        learner = learning.LoadLearner("sensor.fridge", standby_w=10)
+        since = T0 - timedelta(minutes=30)
+        learner.observe(T0, False, None, since)
+        t = run(learner, T0 + timedelta(seconds=5), 5, 0.0, on=False)
+        run(learner, t, 20, 60.0)
+        self.assertEqual(learner.catch_ups[-1]["off_s"], 35 * 60 + 5)
+
+
+class TestStorage(unittest.TestCase):
+    """UPS/powerstation: full (pass-through) vs. recharging."""
+
+    def test_long_recharge_stays_out_of_running_power(self):
+        learner = learning.LoadLearner("sensor.ups", standby_w=10)
+        t = run(learner, T0, 40, 100.0)                 # full: pass-through
+        t = run(learner, t, 60, 0.0, on=False)          # shed 1 h
+        t = run(learner, t, 50, 240.0)                  # recharging 50 min
+        self.assertEqual(learner.state(), "catching_up")
+        t = run(learner, t, 5, 100.0)                   # full again
+        self.assertEqual(learner.state(), "running")
+        event = learner.catch_ups[-1]
+        self.assertEqual(event["reason"], "settled")
+        self.assertEqual(event["minutes"], 50)
+        self.assertAlmostEqual(event["median_w"], 240.0, delta=0.5)
+        self.assertAlmostEqual(event["extra_wh"], 140 * 50 / 60, delta=3)
+        self.assertAlmostEqual(learner.result()["p95_w"], 100.0, delta=0.5)
+
+    def test_recharge_survives_restart(self):
+        learner = learning.LoadLearner("sensor.ups", standby_w=10)
+        t = run(learner, T0, 40, 100.0)
+        t = run(learner, t, 60, 0.0, on=False)
+        t = run(learner, t, 20, 240.0)
+        again = learning.LoadLearner.from_dict(learner.to_dict(), "sensor.ups", 10)
+        self.assertEqual(again.state(), "catching_up")
+        t = run(again, t + timedelta(minutes=2), 20, 240.0)
+        t = run(again, t, 5, 100.0)
+        event = again.catch_ups[-1]
+        self.assertEqual(event["reason"], "settled")
+        self.assertEqual(event["off_s"], 3600)
+        self.assertAlmostEqual(again.result()["p95_w"], 100.0, delta=0.5)
+
+    def test_restart_while_off_drops_stored_phase(self):
+        learner = learning.LoadLearner("sensor.ups", standby_w=10)
+        t = run(learner, T0, 40, 100.0)
+        t = run(learner, t, 60, 0.0, on=False)
+        t = run(learner, t, 20, 240.0)
+        again = learning.LoadLearner.from_dict(learner.to_dict(), "sensor.ups", 10)
+        again.observe(t, False, None, t)
+        self.assertEqual(again.state(), "off")
+
+    def test_shed_again_while_recharging(self):
+        learner = learning.LoadLearner("sensor.ups", standby_w=10)
+        t = run(learner, T0, 40, 100.0)
+        t = run(learner, t, 30, 0.0, on=False)
+        t = run(learner, t, 10, 240.0)
+        t = run(learner, t, 5, 0.0, on=False)
+        self.assertEqual(learner.catch_ups[-1]["reason"], "interrupted")
+        self.assertEqual(learner.state(), "off")
 
 
 class TestPersistence(unittest.TestCase):

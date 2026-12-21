@@ -6,9 +6,30 @@ Pure logic without Home Assistant imports. Per load it learns
   load draws more than standby; median and p95 (95th percentile: the value
   the power stays below 95 % of the time),
 * the catch-up power: after the switch was off for a while, the median of
-  the minutes until the power is back at running level (at most 15 minutes),
-  together with the extra energy above running level (for the energy
-  account and the charging losses later).
+  the active minutes until the load has caught up (at most 15 minutes),
+  together with the off time, the power at switch-off and the extra energy
+  above running level (for the energy account and the charging losses).
+
+A catch-up phase ends when
+* the power was above running level and is back there for 3 minutes
+  (storage charged, "settled"),
+* the load drops to standby for 2 minutes (cycling loads such as fridges:
+  the compressor stopped, "cycle_end"; their catch-up power is about their
+  running power, they just run longer),
+* after the first 15 minutes the power is at running level for 3 minutes
+  ("running_level"),
+* 6 hours have passed ("max"), or without a learned running power after
+  15 minutes.
+
+A storage (powerstation, UPS) therefore stays in its phase while it
+recharges, however long that takes: its charging minutes never count as
+running power, and "settled" marks it as full again. The catch-up power
+for the restore check comes from the first 15 minutes, the energy from
+the whole phase. A phase cut short by switching off again is kept as
+"interrupted".
+
+Values follow the load over time: running power from the last 2880 running
+minutes, catch-up power from the last 10 phases (median each).
 
 Learning is passive: it never switches anything and also runs in trial
 mode. It learns from every off/on transition, not only from V15's own.
@@ -21,7 +42,7 @@ Safety rules (see ``effective_powers``):
   in its learning phase and is neither shed nor restored.
 """
 from collections import deque
-from datetime import timedelta
+from datetime import datetime, timedelta
 import math
 
 MAX_SAMPLES = 2880          # per-minute averages kept (2 days of running time)
@@ -29,9 +50,11 @@ MIN_SAMPLES = 30            # minutes of running data before a value counts as l
 MIN_COVERAGE_S = 45         # a minute needs this much observed time to count
 MAX_GAP_S = 60              # longer gaps between observations are not bridged
 MIN_OFF_FOR_CATCH_UP_S = 60
-CATCH_UP_MAX_MIN = 15
+CATCH_UP_MAX_MIN = 15       # catch-up power: first 15 minutes (one quarter-hour)
+CATCH_UP_LIMIT_MIN = 360    # a phase (e.g. a storage recharging) lasts at most 6 h
 CATCH_UP_SETTLE_MIN = 3     # minutes at running level that end a catch-up phase
 CATCH_UP_SETTLE_FACTOR = 1.15
+CATCH_UP_CYCLE_END_MIN = 2  # minutes at standby that end a catch-up (e.g. compressor stops)
 MIN_CATCH_UP_EVENTS = 3
 MAX_CATCH_UP_EVENTS = 10
 MAX_PLAUSIBLE_W = 25000
@@ -82,6 +105,7 @@ class LoadLearner:
         self._last_time = None
         self._last_w = None
         self._last_on = None
+        self._before_w = None
         self._off_since = None
         self._phase = None
         self.changed = False
@@ -90,8 +114,13 @@ class LoadLearner:
 
     # --- persistence -------------------------------------------------------
     def to_dict(self):
+        phase = None
+        if self._phase is not None:  # a storage may recharge across a restart
+            phase = {**self._phase, "start": self._phase["start"].isoformat(),
+                     "minutes": [round(m, 1) for m in self._phase["minutes"]]}
         return {"sensor": self.sensor, "samples": [round(w, 1) for w in self.samples],
-                "max_running": self.max_running, "catch_ups": list(self.catch_ups)}
+                "max_running": self.max_running, "catch_ups": list(self.catch_ups),
+                "phase": phase}
 
     @classmethod
     def from_dict(cls, data, sensor, standby_w):
@@ -106,17 +135,33 @@ class LoadLearner:
         for event in data.get("catch_ups") or []:
             if isinstance(event, dict) and _plausible(event.get("median_w")):
                 learner.catch_ups.append(event)
+        phase = data.get("phase")
+        try:
+            if isinstance(phase, dict):
+                learner._phase = {
+                    "start": datetime.fromisoformat(phase["start"]),
+                    "off_s": float(phase["off_s"]),
+                    "minutes": [float(m) for m in phase.get("minutes") or [] if _plausible(m)],
+                    "running": phase.get("running") if _plausible(phase.get("running")) else None,
+                    "before_w": phase.get("before_w") if _plausible(phase.get("before_w")) else None,
+                }
+                # Only continued while the switch stays on (checked at first reading).
+                learner._last_on = True
+        except (KeyError, TypeError, ValueError):
+            learner._phase = None
         return learner
 
     # --- observation -------------------------------------------------------
-    def observe(self, now, switch_on, watts):
+    def observe(self, now, switch_on, watts, since=None):
         """Feed one reading: switch state (True/False/None) and power in W
-        (None if missing, stale or invalid)."""
+        (None if missing, stale or invalid). ``since``: when the switch last
+        changed, so an off phase that began before a restart counts in full."""
         if switch_on is not None and switch_on != self._last_on:
-            self._on_transition(now, switch_on)
+            first = self._last_on is None and self._last_time is None
+            self._on_transition(since if first and not switch_on and since else now, switch_on)
         if (self._phase is not None and
-                (now - self._phase["start"]).total_seconds() > (CATCH_UP_MAX_MIN + 5) * 60):
-            self._finish_phase(False)  # readings missing: close with what exists
+                (now - self._phase["start"]).total_seconds() > (CATCH_UP_LIMIT_MIN + 5) * 60):
+            self._finish_phase("gap")  # readings missing: close with what exists
         self._last_on = switch_on
         if not _plausible(watts):
             watts = None
@@ -170,47 +215,76 @@ class LoadLearner:
     # --- catch-up phases ---------------------------------------------------
     def _on_transition(self, now, switch_on):
         if not switch_on:
-            self._phase = None
+            if self._phase is not None:
+                self._finish_phase("interrupted")
             self._off_since = now
+            self._before_w = self._last_w  # power at switch-off (None if unknown)
             return
         off_s = (now - self._off_since).total_seconds() if self._off_since else None
         self._off_since = None
         if off_s is not None and off_s >= MIN_OFF_FOR_CATCH_UP_S:
             self._phase = {"start": now, "off_s": off_s, "minutes": [],
-                           "running": self.running_median()}
+                           "running": self.running_median(), "before_w": self._before_w}
 
     def _phase_minute(self, average):
         phase = self._phase
         phase["minutes"].append(average)
         minutes = phase["minutes"]
         running = phase["running"]
-        settled = (running is not None and len(minutes) >= CATCH_UP_SETTLE_MIN
-                   and all(m <= running * CATCH_UP_SETTLE_FACTOR
-                           for m in minutes[-CATCH_UP_SETTLE_MIN:]))
-        if settled or len(minutes) >= CATCH_UP_MAX_MIN:
-            self._finish_phase(settled)
+        n = CATCH_UP_SETTLE_MIN
+        settled = (running is not None and len(minutes) > n
+                   and any(m > running * CATCH_UP_SETTLE_FACTOR for m in minutes[:-n])
+                   and all(m <= running * CATCH_UP_SETTLE_FACTOR for m in minutes[-n:]))
+        k = CATCH_UP_CYCLE_END_MIN
+        cycle_end = (len(minutes) > k and any(m > self.standby_w for m in minutes[:-k])
+                     and all(m <= self.standby_w for m in minutes[-k:]))
+        level = (running is not None and len(minutes) >= CATCH_UP_MAX_MIN + n
+                 and all(m <= running * CATCH_UP_SETTLE_FACTOR for m in minutes[-n:]))
+        if settled:
+            self._finish_phase("settled")
+        elif cycle_end:
+            self._finish_phase("cycle_end")
+        elif level:
+            self._finish_phase("running_level")
+        elif len(minutes) >= (CATCH_UP_LIMIT_MIN if running is not None else CATCH_UP_MAX_MIN):
+            self._finish_phase("max")
 
-    def _finish_phase(self, settled):
+    def _finish_phase(self, reason):
         phase, self._phase = self._phase, None
         minutes = phase["minutes"]
-        if settled:
-            minutes = minutes[:-CATCH_UP_SETTLE_MIN] or minutes
+        if reason in ("settled", "running_level"):
+            minutes = minutes[:-CATCH_UP_SETTLE_MIN]
         active = [m for m in minutes if m > self.standby_w]
         if len(active) < 2:
             return
+        window = [m for m in minutes[:CATCH_UP_MAX_MIN] if m > self.standby_w] or active
         running = phase["running"] or 0.0
+        before = phase["before_w"]
         self.catch_ups.append({
-            "end": phase["start"].isoformat(),
+            "start": phase["start"].isoformat(),
             "off_s": round(phase["off_s"]),
+            "before_w": None if before is None else round(before, 1),
             "minutes": len(minutes),
-            "median_w": round(_median(active), 1),
+            "active_minutes": len(active),
+            "median_w": round(_median(window), 1),
+            "max_w": round(max(active), 1),
             "extra_wh": round(sum(max(0.0, m - running) for m in minutes) / 60, 1),
-            "settled": settled,
+            "reason": reason,
         })
         self.changed = True
         self._version += 1
 
     # --- results -----------------------------------------------------------
+    def state(self):
+        """What the load does now: off, catching_up, running, standby, unknown."""
+        if self._last_on is False:
+            return "off"
+        if self._phase is not None:
+            return "catching_up"
+        if self._last_on and self._last_w is not None:
+            return "running" if self._last_w > self.standby_w else "standby"
+        return "unknown"
+
     def running_median(self):
         return _median(self.samples) if len(self.samples) >= MIN_SAMPLES else None
 
