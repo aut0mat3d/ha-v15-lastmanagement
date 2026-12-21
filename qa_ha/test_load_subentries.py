@@ -698,7 +698,7 @@ async def test_step3_requests_survive_reload(hass: HomeAssistant, freezer):
     await hass.async_block_till_done()
     monitor = hass.data[DOMAIN][entry.entry_id]
     assert monitor.usage[SW[0]].requests == 1
-    assert monitor.usage[SW[0]].rate_w is None  # shed loads are not kept across a reload (yet)
+    assert monitor.usage[SW[0]].rate_w is None  # without max off: not kept across a reload
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -757,4 +757,35 @@ async def test_step4_energy_account_cycle(hass: HomeAssistant, freezer):
     assert 20 < usage.measured_loss_pct < 33   # 1 - 36.7 / 50
     overview = monitor.load_overview()[SW[0]]
     assert overview["usable_wh_left"] == 250
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_shed_load_is_kept_across_reload(hass: HomeAssistant, freezer):
+    """3b loads V15 shed stay managed after a reload (max off still applies);
+    loads without 3b settings behave as before (forgotten, left off)."""
+    from datetime import datetime, timedelta, timezone
+    start = datetime(2026, 12, 21, 21, 0, 2, tzinfo=timezone.utc)
+    freezer.move_to(start)
+    entry = await setup_legacy(hass)
+    first = loads_of(entry)[0]
+    hass.config_entries.async_update_subentry(entry, first, data={
+        **first.data, "min_off_minutes": 1, "max_off_minutes": 5})
+    await hass.async_block_till_done()
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    lab_switch_services(hass)
+    await monitor.async_set_operating_mode("active")
+    t = await drive(hass, freezer, start, 130)
+    assert hass.states.get(SW[0]).state == "off"
+    assert hass.states.get(SW[1]).state == "off"  # legacy load, shed 30 s later
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    lab_switch_services(hass)
+    t = await drive(hass, freezer, t, 20)
+    assert SW[0] in monitor.managed_off
+    assert SW[1] not in monitor.managed_off
+    assert monitor.operating_mode == "trial"      # reload never keeps active mode
+    t = await drive(hass, freezer, t, 4 * 60)
+    assert hass.states.get(SW[0]).state == "on"   # max off 5 min, also in trial
+    assert hass.states.get(SW[1]).state == "off"
     assert await hass.config_entries.async_unload(entry.entry_id)

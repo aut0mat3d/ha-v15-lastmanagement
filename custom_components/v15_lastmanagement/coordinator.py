@@ -25,10 +25,10 @@ from .const import (
 from .math_v15 import quarter_start, calculate, completed_quarter, required_reduction
 from .restore_logic import power_headroom_ok, periods_satisfied
 from .load_power_logic import choose_switch, shedding_capacity
-from .loads import load_settings, min_off_seconds, CONF_LOAD_DETAILS, CONF_SHED_W
+from .loads import load_settings, min_off_seconds, CONF_LOAD_DETAILS, CONF_SHED_W, CONF_MAX_OFF_MIN
 from .load_learning import LoadLearner, effective_powers
 from .load_limits import (
-    LoadUsage, shed_block, forced_restore, remaining, shed_rate, local_day, update_account,
+    RESTART_GAP_S, LoadUsage, shed_block, forced_restore, remaining, shed_rate, local_day, update_account,
 )
 from .load_power_logic import measured_watts
 from .evcc_control import V15EvccController
@@ -118,6 +118,7 @@ class V15Monitor:
         self.forced_status = None
         self.forced_pending = {}
         self._settled_seen = {}
+        self._adopt = {}  # switch -> since when waiting for its first state after a restart
         self._off_rates = {}
         self._stop_listener = None
         self._learning_dirty = False
@@ -256,6 +257,8 @@ class V15Monitor:
             switch_on = (None if state is None or state.state not in (STATE_ON, STATE_OFF)
                          else state.state == STATE_ON)
             on_for = usage.observe_switch(now, switch_on, getattr(state, "last_changed", None))
+            if switch in self._adopt:
+                self._take_over(switch, usage, switch_on, now)
             if switch_on:
                 self._off_rates.pop(switch, None)
             if elapsed:
@@ -265,6 +268,22 @@ class V15Monitor:
             if reason:
                 blocks[switch] = reason
         self.shed_blocks = blocks
+
+    def _take_over(self, switch, usage, switch_on, now):
+        """After a restart: keep managing a load V15 had shed, if still off."""
+        if switch_on is None:
+            if (now - self._adopt[switch]).total_seconds() > 120:
+                self._adopt.pop(switch)
+                usage.end_shed()  # no state within 2 min: let it go
+            return
+        self._adopt.pop(switch)
+        if switch_on:
+            usage.end_shed()  # switched on meanwhile: not ours anymore
+            return
+        if switch not in self.managed_off:
+            self.managed_off[switch] = dt_util.now() - timedelta(seconds=usage.off_s)
+            self.last_action = f"Nach Neustart weiter verwaltet: {switch}"
+            _LOGGER.info("V15 keeps managing %s after restart (off %.0f s)", switch, usage.off_s)
 
     def _account_energy(self, switch, usage, now, elapsed, switch_on, on_for):
         """Step 4: energy account of a deferrable load with a power sensor."""
@@ -870,9 +889,20 @@ class V15Monitor:
         self.usage_storage = Store(
             self.hass, 1, f"v15_lastmanagement.{self.entry.entry_id}.usage")
         stored_usage = await self.usage_storage.async_load() or {}
+        now = dt_util.utcnow()
         for switch in self.load_entities:
             usage = LoadUsage.from_dict(stored_usage.get(switch))
-            usage.end_shed()  # V15 does not keep shed loads across a restart (yet)
+            gap = (now - usage.seen).total_seconds() if usage.seen else None
+            if (usage.rate_w and self._details(switch).get(CONF_MAX_OFF_MIN)
+                    and gap is not None and 0 <= gap <= RESTART_GAP_S):
+                # 3b: a load with a maximum off time that V15 shed before a
+                # restart/reload is taken over again if it is still off
+                # (checked at the first reading), so its maximum off time
+                # still applies. Other loads stay off for review (as before).
+                usage.add_off_time(gap)  # the time away counts as off time
+                self._adopt[switch] = now
+            else:
+                usage.end_shed()
             self.usage[switch] = usage
 
     async def _async_save_learning_at_stop(self, _event):

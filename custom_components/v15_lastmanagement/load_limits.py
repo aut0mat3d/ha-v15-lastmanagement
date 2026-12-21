@@ -125,9 +125,10 @@ class LoadUsage:
         usage.measured_loss_pct = data.get("measured_loss_pct") if isinstance(
             data.get("measured_loss_pct"), (int, float)) else None
         try:
-            if data.get("on_since") and data.get("seen"):
-                usage.on_since = datetime.fromisoformat(data["on_since"])
+            if data.get("seen"):
                 usage.seen = datetime.fromisoformat(data["seen"])
+                if data.get("on_since"):
+                    usage.on_since = datetime.fromisoformat(data["on_since"])
         except (TypeError, ValueError):
             usage.on_since = usage.seen = None
         return usage
