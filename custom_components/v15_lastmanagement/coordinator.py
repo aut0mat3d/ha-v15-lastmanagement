@@ -106,6 +106,8 @@ class V15Monitor:
         self.learners = {switch: LoadLearner(sensor, standby_w)
                          for switch, sensor in self.all_load_sensors.items()}
         self.learning_storage = None
+        self._learning_dirty = False
+        self._learning_saved = None
         self.effective = {}
         self.evcc = V15EvccController(self)
         self.hc = V15HomeConnectController(self)
@@ -330,9 +332,16 @@ class V15Monitor:
             learner.observe(now, switch_on, watts)
             changed = changed or learner.changed
             learner.changed = False
-        if changed and self.learning_storage is not None:
-            self.learning_storage.async_delay_save(self._learning_snapshot,
-                                                   LEARNING_SAVE_DELAY_SECONDS)
+        # Own throttle: Store.async_delay_save restarts its timer on every
+        # call, so with new data every minute it would only write at shutdown.
+        self._learning_dirty = self._learning_dirty or changed
+        if (self._learning_dirty and self.learning_storage is not None and (
+                self._learning_saved is None or
+                (now - self._learning_saved).total_seconds() >= LEARNING_SAVE_DELAY_SECONDS)):
+            self._learning_dirty = False
+            self._learning_saved = now
+            self.hass.async_create_task(
+                self.learning_storage.async_save(self._learning_snapshot()))
         self.effective = {s: self._effective(s) for s in self.load_entities}
 
     def _learning_snapshot(self):

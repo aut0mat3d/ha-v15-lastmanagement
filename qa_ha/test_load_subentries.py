@@ -569,3 +569,16 @@ async def test_learning_phase_load_is_not_shed(hass: HomeAssistant):
     # Learned data is written at unload.
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
+
+
+async def test_learning_is_saved_regularly(hass: HomeAssistant, hass_storage):
+    entry = await setup_legacy(hass)
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    learner = monitor.learners[SW[0]]
+    learner.changed = True
+    monitor._learning_saved = None
+    monitor.update()
+    await hass.async_block_till_done()
+    key = f"v15_lastmanagement.{entry.entry_id}.learning"
+    assert SW[0] in hass_storage[key]["data"]
+    assert hass_storage[key]["data"][SW[0]]["sensor"] == PW[0]
