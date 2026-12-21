@@ -125,14 +125,19 @@ class TestLoadFormTranslations3b(unittest.TestCase):
             for step in ("user", "reconfigure"):
                 with self.subTest(language=name, step=step):
                     form = load["step"][step]
+                    self.assertEqual(set(form["data"]), {
+                        "switch_entity", "priority", "load_type", "power_sensor"})
                     self.assertEqual(set(form["data"]), set(form["data_description"]))
-                    self.assertIn("{fallback}", form["description"])
-                    self.assertEqual(set(form["sections"]), {"times", "energy_account", "fallback"})
-                    for sec in form["sections"].values():
-                        self.assertTrue(sec["name"])
-                        self.assertEqual(set(sec["data"]), set(sec["data_description"]))
+            form = load["step"]["details"]
+            self.assertEqual(set(form["data"]), set(form["data_description"]))
+            self.assertIn("{fallback}", form["description"])
+            self.assertEqual(set(form["sections"]), {"times", "energy_account", "fallback"})
+            for sec in form["sections"].values():
+                self.assertTrue(sec["name"])
+                self.assertEqual(set(sec["data"]), set(sec["data_description"]))
             self.assertEqual(set(content["selector"]["load_type"]["options"]),
                              {"simple", "deferrable"})
         de, en = (files[n]["config_subentries"]["load"] for n in ("de", "en"))
         self.assertEqual(set(de["error"]), set(en["error"]))
-        self.assertEqual(de["step"]["user"]["sections"].keys(), en["step"]["user"]["sections"].keys())
+        self.assertEqual(de["step"]["details"]["sections"].keys(),
+                         en["step"]["details"]["sections"].keys())

@@ -45,6 +45,21 @@ LEGACY_OPTIONS = {
 }
 
 
+FIRST_PAGE = ("switch_entity", "priority", "load_type", "power_sensor")
+
+
+async def submit(hass, result, values):
+    """Fill the two-page load form from one dict; stops at the first error."""
+    configure = hass.config_entries.subentries.async_configure
+    if result["step_id"] != "details":
+        first = {k: v for k, v in values.items() if k in FIRST_PAGE}
+        result = await configure(result["flow_id"], first)
+        if result["type"] is not FlowResultType.FORM or result["step_id"] != "details":
+            return result
+    return await configure(
+        result["flow_id"], {k: v for k, v in values.items() if k not in FIRST_PAGE})
+
+
 def set_states(hass):
     hass.states.async_set(GRID, "1100", {"unit_of_measurement": "W"})
     for n, (switch, sensor) in enumerate(zip(SW, PW), start=1):
@@ -148,21 +163,16 @@ async def test_add_load_form(hass: HomeAssistant):
     default = next(k for k in schema if k == "priority").default()
     assert default == 6
     # Same switch twice and the grid sensor are rejected.
-    result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"switch_entity": SW[0], "priority": 6})
+    result = await submit(hass, result, {"switch_entity": SW[0], "priority": 6})
     assert result["errors"]["base"] == "load_already_configured"
-    result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"switch_entity": new, "priority": 6, "power_sensor": GRID})
+    result = await submit(hass, result, {"switch_entity": new, "priority": 6, "power_sensor": GRID})
     assert result["errors"]["base"] == "load_power_sensor_conflict"
-    result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"switch_entity": new, "priority": 6, "power_sensor": PW[0]})
+    result = await submit(hass, result, {"switch_entity": new, "priority": 6, "power_sensor": PW[0]})
     assert result["errors"]["base"] == "load_power_sensor_conflict"
     # 3b: a new load without device fallback must be confirmed as non-critical.
-    result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"switch_entity": new, "priority": 6, "shed_watts": 800})
+    result = await submit(hass, result, {"switch_entity": new, "priority": 6, "shed_watts": 800})
     assert result["errors"]["base"] == "non_critical_required"
-    result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"switch_entity": new, "priority": 6, "shed_watts": 800,
+    result = await submit(hass, result, {"switch_entity": new, "priority": 6, "shed_watts": 800,
                             "fallback": {"non_critical": True}})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
@@ -180,8 +190,7 @@ async def test_edit_load_form(hass: HomeAssistant):
         context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
     assert result["type"] is FlowResultType.FORM
     # Keeping its own switch and sensor is no conflict; clearing the sensor removes it.
-    result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"switch_entity": SW[2], "priority": 3, "shed_watts": 333})
+    result = await submit(hass, result, {"switch_entity": SW[2], "priority": 3, "shed_watts": 333})
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
@@ -262,33 +271,73 @@ async def test_rename_in_ha_keeps_name_and_rebuilds_prefix(hass: HomeAssistant):
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, "load"),
         context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
-    result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"switch_entity": SW[1], "priority": 7, "shed_watts": 90})
+    result = await submit(hass, result, {"switch_entity": SW[1], "priority": 7, "shed_watts": 90})
     await hass.async_block_till_done()
     assert entry.subentries[sub.subentry_id].title == "7 · Fridge · 90 W"
 
 
 # --- 3b: load types, times, energy account, device fallback -----------------
 
-async def _add(hass, entry, user_input):
-    result = await hass.config_entries.subentries.async_init(
+async def _start(hass, entry):
+    return await hass.config_entries.subentries.async_init(
         (entry.entry_id, "load"), context={"source": SOURCE_USER})
-    return await hass.config_entries.subentries.async_configure(result["flow_id"], user_input)
+
+
+async def _add(hass, entry, user_input):
+    return await submit(hass, await _start(hass, entry), user_input)
+
+
+def _keys(result, section=None):
+    schema = result["data_schema"].schema
+    if section is None:
+        return {str(k) for k in schema}
+    key = next(k for k in schema if str(k) == section)
+    return {str(k) for k in schema[key].schema.schema}
+
+
+def _field(result, name, section=None):
+    schema = result["data_schema"].schema
+    if section is not None:
+        key = next(k for k in schema if str(k) == section)
+        schema = schema[key].schema.schema
+    return next(k for k in schema if k == name)
+
+
+async def test_page_two_depends_on_type_and_device(hass: HomeAssistant):
+    entry = await setup_legacy(hass)
+    registry = er.async_get(hass)
+    zha = registry.async_get_or_create("switch", "zha", "plug-1", suggested_object_id="zigbee_plug")
+    tas = registry.async_get_or_create("switch", "tasmota", "plug-2", suggested_object_id="ts_plug")
+    for entity_id in (zha.entity_id, tas.entity_id):
+        hass.states.async_set(entity_id, "on", {"friendly_name": entity_id})
+    configure = hass.config_entries.subentries.async_configure
+    # Simple load on a Zigbee plug: no energy account, no device fallback switch.
+    result = await configure((await _start(hass, entry))["flow_id"],
+                             {"switch_entity": zha.entity_id, "priority": 6})
+    assert result["step_id"] == "details"
+    assert "energy_account" not in _keys(result)
+    assert _keys(result, "fallback") == {"non_critical"}
+    assert result["description_placeholders"]["fallback"] == "–"
+    # Deferrable load on a Tasmota plug: both appear.
+    result = await configure((await _start(hass, entry))["flow_id"], {
+        "switch_entity": tas.entity_id, "priority": 6, "load_type": "deferrable",
+        "power_sensor": "sensor.ts_power"})
+    assert "energy_account" in _keys(result)
+    assert _keys(result, "fallback") == {"device_fallback", "non_critical"}
+    assert result["description_placeholders"]["fallback"] == "Tasmota (RuleTimer)"
+    assert _field(result, "charge_loss_percent", "energy_account").default() == 25
 
 
 async def test_new_load_with_sensor_defaults_to_measurement(hass: HomeAssistant):
     entry = await setup_legacy(hass)
     hass.states.async_set("switch.ps", "on", {"friendly_name": "Powerstation"})
-    hass.states.async_set("sensor.ps_power", "100", {"unit_of_measurement": "W"})
-    result = await hass.config_entries.subentries.async_init(
-        (entry.entry_id, "load"), context={"source": SOURCE_USER})
-    schema = result["data_schema"].schema
-    assert next(k for k in schema if k == "shed_from_measurement").default() is True
-    assert next(k for k in schema if k == "restore_from_measurement").default() is True
+    result = await hass.config_entries.subentries.async_configure(
+        (await _start(hass, entry))["flow_id"], {"switch_entity": "switch.ps", "priority": 6})
+    assert _field(result, "shed_from_measurement").default() is True
+    assert _field(result, "restore_from_measurement").default() is True
     # Without a sensor the checked default is dropped silently.
-    result = await _add(hass, entry, {
-        "switch_entity": "switch.ps", "priority": 6, "shed_watts": 100,
-        "shed_from_measurement": True, "restore_from_measurement": True,
+    result = await submit(hass, result, {
+        "shed_watts": 100, "shed_from_measurement": True, "restore_from_measurement": True,
         "fallback": {"non_critical": True}})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {"switch_entity": "switch.ps", "priority": 6,
@@ -302,6 +351,7 @@ async def test_deferrable_load(hass: HomeAssistant):
             "shed_watts": 100, "restore_watts": 240,
             "fallback": {"non_critical": True}}
     result = await _add(hass, entry, base)
+    assert result["step_id"] == "user"
     assert result["errors"]["base"] == "deferrable_needs_sensor"
     with_sensor = {**base, "power_sensor": "sensor.ps_power"}
     result = await _add(hass, entry, with_sensor)
@@ -328,19 +378,16 @@ async def test_deferrable_load(hass: HomeAssistant):
     assert all(s not in monitor.config["load_details"] for s in SW)
 
 
-async def test_simple_load_drops_energy_account(hass: HomeAssistant):
+async def test_simple_load_times(hass: HomeAssistant):
     entry = await setup_legacy(hass)
     hass.states.async_set("switch.heater", "on", {"friendly_name": "Heater"})
     result = await _add(hass, entry, {
-        "switch_entity": "switch.heater", "priority": 6, "load_type": "simple",
-        "shed_watts": 2000, "energy_account": {"max_deficit_wh": 250, "charge_loss_percent": 25},
+        "switch_entity": "switch.heater", "priority": 6, "shed_watts": 2000,
         "times": {"min_off_minutes": 30, "max_off_minutes": 10},
         "fallback": {"non_critical": True}})
     assert result["errors"]["base"] == "min_off_above_max_off"
-    result = await _add(hass, entry, {
-        "switch_entity": "switch.heater", "priority": 6, "load_type": "simple",
-        "shed_watts": 2000, "energy_account": {"max_deficit_wh": 250, "charge_loss_percent": 25},
-        "times": {"daily_quota_hours": 4.5, "max_requests_per_day": 0},
+    result = await submit(hass, result, {
+        "shed_watts": 2000, "times": {"daily_quota_hours": 4.5, "max_requests_per_day": 0},
         "fallback": {"non_critical": True}})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {"switch_entity": "switch.heater", "priority": 6,
@@ -348,55 +395,64 @@ async def test_simple_load_drops_energy_account(hass: HomeAssistant):
                               "non_critical": True}
 
 
-async def test_device_fallback_only_for_supported_switches(hass: HomeAssistant):
+async def test_device_fallback_on_tasmota(hass: HomeAssistant):
     entry = await setup_legacy(hass)
-    registry = er.async_get(hass)
-    zha = registry.async_get_or_create("switch", "zha", "plug-1", suggested_object_id="zigbee_plug")
-    tas = registry.async_get_or_create("switch", "tasmota", "plug-2", suggested_object_id="ts_plug")
-    for entity_id in (zha.entity_id, tas.entity_id):
-        hass.states.async_set(entity_id, "on", {"friendly_name": entity_id})
-    result = await _add(hass, entry, {
-        "switch_entity": zha.entity_id, "priority": 6, "shed_watts": 50,
-        "times": {"max_off_minutes": 40}, "fallback": {"device_fallback": True}})
-    assert result["errors"]["base"] == "fallback_not_supported"
+    tas = er.async_get(hass).async_get_or_create(
+        "switch", "tasmota", "plug-2", suggested_object_id="ts_plug")
+    hass.states.async_set(tas.entity_id, "on", {"friendly_name": "TS plug"})
     result = await _add(hass, entry, {
         "switch_entity": tas.entity_id, "priority": 6, "shed_watts": 50,
         "fallback": {"device_fallback": True}})
     assert result["errors"]["base"] == "fallback_needs_max_off"
-    assert result["description_placeholders"]["fallback"] == "Tasmota (RuleTimer)"
-    result = await _add(hass, entry, {
-        "switch_entity": tas.entity_id, "priority": 6, "shed_watts": 50,
-        "times": {"max_off_minutes": 40}, "fallback": {"device_fallback": True}})
+    result = await submit(hass, result, {
+        "shed_watts": 50, "times": {"max_off_minutes": 40},
+        "fallback": {"device_fallback": True}})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert "non_critical" not in result["data"]
 
 
-async def test_edit_shows_sections_and_keeps_legacy_without_confirmation(hass: HomeAssistant):
+async def test_switching_type_back_to_simple_drops_account(hass: HomeAssistant):
     entry = await setup_legacy(hass)
-    sub = loads_of(entry)[0]
+    hass.states.async_set("switch.ps", "on", {"friendly_name": "Powerstation"})
+    await _add(hass, entry, {
+        "switch_entity": "switch.ps", "priority": 6, "load_type": "deferrable",
+        "power_sensor": "sensor.ps_power", "shed_watts": 100,
+        "energy_account": {"max_deficit_wh": 250}, "fallback": {"non_critical": True}})
+    await hass.async_block_till_done()
+    sub = next(s for s in entry.subentries.values() if s.data.get("switch_entity") == "switch.ps")
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, "load"),
         context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
-    schema = result["data_schema"].schema
-    assert next(k for k in schema if k == "shed_from_measurement").default() is False
-    assert {"times", "energy_account", "fallback"} <= {str(k) for k in schema}
-    # Pre-3b load: adding times needs no non-critical confirmation.
-    result = await hass.config_entries.subentries.async_configure(result["flow_id"], {
-        "switch_entity": SW[0], "priority": 1, "shed_watts": 100, "power_sensor": PW[0],
-        "times": {"max_off_minutes": 40}})
+    result = await submit(hass, result, {
+        "switch_entity": "switch.ps", "priority": 6, "load_type": "simple",
+        "power_sensor": "sensor.ps_power", "shed_watts": 100,
+        "fallback": {"non_critical": True}})
     assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
     data = entry.subentries[sub.subentry_id].data
-    assert data["max_off_minutes"] == 40
-    # Now it has 3b settings: the next edit asks for the confirmation.
-    result = await hass.config_entries.subentries.async_init(
-        (entry.entry_id, "load"),
-        context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
-    times = next(k for k in result["data_schema"].schema if str(k) == "times")
-    inner = result["data_schema"].schema[times].schema.schema
-    max_off = next(k for k in inner if k == "max_off_minutes")
-    assert max_off.description == {"suggested_value": 40}
-    result = await hass.config_entries.subentries.async_configure(result["flow_id"], {
-        "switch_entity": SW[0], "priority": 1, "shed_watts": 100, "power_sensor": PW[0],
-        "times": {"max_off_minutes": 40}})
+    assert "load_type" not in data and "max_deficit_wh" not in data
+
+
+async def test_edit_keeps_values_and_legacy_needs_no_confirmation(hass: HomeAssistant):
+    entry = await setup_legacy(hass)
+    sub = loads_of(entry)[0]
+
+    async def edit():
+        return await hass.config_entries.subentries.async_init(
+            (entry.entry_id, "load"),
+            context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
+
+    page1 = {"switch_entity": SW[0], "priority": 1, "power_sensor": PW[0]}
+    result = await hass.config_entries.subentries.async_configure((await edit())["flow_id"], page1)
+    assert _field(result, "shed_from_measurement").default() is False
+    assert _field(result, "shed_watts").description == {"suggested_value": 100.0}
+    # Pre-3b load: adding times needs no non-critical confirmation.
+    result = await submit(hass, result, {"shed_watts": 100, "times": {"max_off_minutes": 40}})
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.subentries[sub.subentry_id].data["max_off_minutes"] == 40
+    # Now it has 3b settings: values are shown again and confirmation is required.
+    result = await hass.config_entries.subentries.async_configure((await edit())["flow_id"], page1)
+    assert _field(result, "max_off_minutes", "times").description == {"suggested_value": 40}
+    result = await submit(hass, result, {"shed_watts": 100, "times": {"max_off_minutes": 40}})
     assert result["errors"]["base"] == "non_critical_required"

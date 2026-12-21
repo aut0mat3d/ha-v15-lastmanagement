@@ -656,26 +656,11 @@ def _box(minimum, maximum, step, unit=None):
         min=minimum, max=maximum, step=step, mode=NumberSelectorMode.BOX, **extra))
 
 
-def load_subentry_schema(values, new=False):
-    """One shed load: switch, priority (1 = shed first), optional details.
-
-    3b settings live in collapsible sections; every one of them is optional
-    and an empty field keeps the behaviour of 3a.
-    """
-    if not any(key in values for key in SECTIONS):
-        values = section_values(values)
-
-    def suggested(key, source=values):
-        value = source.get(key)
+def load_subentry_schema(values):
+    """Page 1 of a load: switch, priority (1 = shed first), load type, sensor."""
+    def suggested(key):
+        value = values.get(key)
         return {"suggested_value": value} if value not in (None, "") else None
-
-    def flag(key, source=values):
-        # New loads: "replace by measurement" checked (takes effect only with a sensor).
-        return bool(source.get(key, new))
-
-    times = values.get(SECTION_TIMES) or {}
-    account = values.get(SECTION_ACCOUNT) or {}
-    fallback = values.get(SECTION_FALLBACK) or {}
     return vol.Schema({
         vol.Required(CONF_SWITCH, default=values.get(CONF_SWITCH, vol.UNDEFINED)):
             EntitySelector(EntitySelectorConfig(domain="switch")),
@@ -687,6 +672,29 @@ def load_subentry_schema(values, new=False):
                 translation_key=CONF_LOAD_TYPE)),
         vol.Optional(CONF_POWER_SENSOR, description=suggested(CONF_POWER_SENSOR)):
             EntitySelector(EntitySelectorConfig(domain="sensor")),
+    })
+
+
+def load_details_schema(values, *, new, deferrable, capability):
+    """Page 2: powers, times; energy account only for deferrable loads and the
+    device fallback switch only if the device offers one. Every field is
+    optional and an empty field keeps the behaviour of 3a.
+    """
+    if not any(key in values for key in SECTIONS):
+        values = section_values(values)
+
+    def suggested(key, source=values):
+        value = source.get(key)
+        return {"suggested_value": value} if value not in (None, "") else None
+
+    def flag(key):
+        # New loads: "replace by measurement" checked (takes effect only with a sensor).
+        return bool(values.get(key, new))
+
+    times = values.get(SECTION_TIMES) or {}
+    account = values.get(SECTION_ACCOUNT) or {}
+    fallback = values.get(SECTION_FALLBACK) or {}
+    fields = {
         vol.Optional(CONF_SHED_W, description=suggested(CONF_SHED_W)):
             _box(10, 25000, 1, "W"),
         vol.Optional(CONF_SHED_MEASURED, default=flag(CONF_SHED_MEASURED)): BooleanSelector(),
@@ -705,21 +713,24 @@ def load_subentry_schema(values, new=False):
             vol.Optional(CONF_QUOTA_H, description=suggested(CONF_QUOTA_H, times)):
                 _box(0.1, 24, 0.1, "h"),
         }), {"collapsed": not times}),
-        vol.Optional(SECTION_ACCOUNT): section(vol.Schema({
+    }
+    if deferrable:
+        fields[vol.Optional(SECTION_ACCOUNT)] = section(vol.Schema({
             vol.Optional(CONF_MAX_DEFICIT_WH, description=suggested(CONF_MAX_DEFICIT_WH, account)):
                 _box(10, 100000, 1, "Wh"),
             vol.Optional(CONF_QUOTA_WH, description=suggested(CONF_QUOTA_WH, account)):
                 _box(10, 1000000, 1, "Wh"),
             vol.Optional(CONF_LOSS_PCT, default=account.get(CONF_LOSS_PCT, DEFAULT_LOSS_PCT)):
                 _box(0, 60, 1, "%"),
-        }), {"collapsed": not account}),
-        vol.Optional(SECTION_FALLBACK): section(vol.Schema({
-            vol.Optional(CONF_DEVICE_FALLBACK, default=bool(fallback.get(CONF_DEVICE_FALLBACK))):
-                BooleanSelector(),
-            vol.Optional(CONF_NON_CRITICAL, default=bool(fallback.get(CONF_NON_CRITICAL))):
-                BooleanSelector(),
-        }), {"collapsed": False}),
-    })
+        }), {"collapsed": False})
+    guard = {}
+    if capability != FALLBACK_NONE:
+        guard[vol.Optional(CONF_DEVICE_FALLBACK,
+                           default=bool(fallback.get(CONF_DEVICE_FALLBACK)))] = BooleanSelector()
+    guard[vol.Optional(CONF_NON_CRITICAL,
+                       default=bool(fallback.get(CONF_NON_CRITICAL)))] = BooleanSelector()
+    fields[vol.Optional(SECTION_FALLBACK)] = section(vol.Schema(guard), {"collapsed": False})
+    return vol.Schema(fields)
 
 
 def switch_capability(hass, entity_id):
@@ -783,52 +794,74 @@ def load_subentry_error(data, entry, own_id=None):
     return None
 
 
+FIRST_PAGE_KEYS = (CONF_SWITCH, CONF_PRIORITY, CONF_LOAD_TYPE, CONF_POWER_SENSOR)
+
+
 class V15LoadSubentryFlow(config_entries.ConfigSubentryFlow):
-    """Add or edit one shed load ("Verbraucher")."""
+    """Add or edit one shed load ("Verbraucher") on two pages: what it is,
+    then how V15 may use it (fields depend on load type and device)."""
 
-    def _check(self, data, entry, own_id=None, require_confirmation=True):
-        error = load_subentry_error(data, entry, own_id)
-        if error:
-            return error
-        capability = switch_capability(self.hass, data[CONF_SWITCH])
-        error = detail_error(data, capability)
-        if error:
-            return error
-        if require_confirmation and needs_non_critical(data, capability):
-            return "non_critical_required"
-        return None
+    _first = None
+    _subentry_id = None
+    _previous = None
+    _legacy = False
 
-    def _placeholders(self, switch):
-        return {"fallback": capability_text(switch_capability(self.hass, switch))}
+    def _first_page(self, user_input, own_id):
+        data = {k: v for k, v in user_input.items() if v not in (None, "")}
+        error = load_subentry_error(data, self._get_entry(), own_id)
+        if error is None and (data.get(CONF_LOAD_TYPE) == LOAD_DEFERRABLE
+                              and not data.get(CONF_POWER_SENSOR)):
+            error = "deferrable_needs_sensor"
+        return data, error
 
     async def async_step_user(self, user_input=None):
         entry = self._get_entry()
         errors = {}
         if user_input is not None:
-            data = flatten_sections(user_input)
-            error = self._check(data, entry)
+            data, error = self._first_page(user_input, None)
             if error is None:
-                return self.async_create_entry(
-                    title=load_title(switch_title(self.hass, data[CONF_SWITCH]), data),
-                    data=data, unique_id=data[CONF_SWITCH])
+                self._first, self._previous = data, {}
+                return await self.async_step_details()
             errors["base"] = error
         loads = [dict(sub.data) for sub in entry.get_subentries_of_type(SUBENTRY_LOAD)]
         values = user_input or {CONF_PRIORITY: next_priority(loads)}
         return self.async_show_form(
-            step_id="user", data_schema=load_subentry_schema(values, new=True), errors=errors,
-            description_placeholders=self._placeholders((user_input or {}).get(CONF_SWITCH)))
+            step_id="user", data_schema=load_subentry_schema(values), errors=errors)
 
     async def async_step_reconfigure(self, user_input=None):
-        entry = self._get_entry()
         subentry = self._get_reconfigure_subentry()
         errors = {}
-        # Loads from before 3b only get a hint, no forced confirmation.
-        legacy = not any(key in subentry.data for key in DETAIL_KEYS)
         if user_input is not None:
-            data = flatten_sections(user_input)
-            error = self._check(data, entry, subentry.subentry_id,
-                                require_confirmation=not legacy)
+            data, error = self._first_page(user_input, subentry.subentry_id)
             if error is None:
+                self._first, self._previous = data, dict(subentry.data)
+                self._subentry_id = subentry.subentry_id
+                # Loads from before 3b only get a hint, no forced confirmation.
+                self._legacy = not any(key in subentry.data for key in DETAIL_KEYS)
+                return await self.async_step_details()
+            errors["base"] = error
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=load_subentry_schema(user_input or dict(subentry.data)),
+            errors=errors)
+
+    async def async_step_details(self, user_input=None):
+        entry = self._get_entry()
+        first = self._first
+        capability = switch_capability(self.hass, first[CONF_SWITCH])
+        new = self._subentry_id is None
+        errors = {}
+        if user_input is not None:
+            data = flatten_sections({**first, **user_input})
+            error = detail_error(data, capability)
+            if error is None and not self._legacy and needs_non_critical(data, capability):
+                error = "non_critical_required"
+            if error is None:
+                if new:
+                    return self.async_create_entry(
+                        title=load_title(switch_title(self.hass, data[CONF_SWITCH]), data),
+                        data=data, unique_id=data[CONF_SWITCH])
+                subentry = entry.subentries[self._subentry_id]
                 # Keep a name given via HA "rename" unless the switch changed.
                 name = (base_name(subentry.title)
                         if data[CONF_SWITCH] == subentry.data.get(CONF_SWITCH)
@@ -838,8 +871,10 @@ class V15LoadSubentryFlow(config_entries.ConfigSubentryFlow):
                     unique_id=data[CONF_SWITCH])
             errors["base"] = error
         return self.async_show_form(
-            step_id="reconfigure",
-            data_schema=load_subentry_schema(user_input or dict(subentry.data)),
+            step_id="details",
+            data_schema=load_details_schema(
+                user_input or self._previous, new=new,
+                deferrable=first.get(CONF_LOAD_TYPE) == LOAD_DEFERRABLE,
+                capability=capability),
             errors=errors,
-            description_placeholders=self._placeholders(
-                (user_input or subentry.data).get(CONF_SWITCH)))
+            description_placeholders={"fallback": capability_text(capability)})

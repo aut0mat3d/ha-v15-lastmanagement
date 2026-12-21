@@ -374,92 +374,46 @@
       "step": {
         "user": {
           "title": "Add load",
-          "description": "Device fallback for the selected switch: **{fallback}**.\n\nEverything except switch and priority is optional – empty fields behave as before.",
+          "description": "Page 1 of 2: which switch and which load type.\nThe next page covers power values, times and fallback.",
           "data": {
             "switch_entity": "Switch",
             "priority": "Priority",
             "load_type": "Load type",
-            "power_sensor": "Power sensor 📈 (optional)",
-            "shed_watts": "Power when shedding (W)",
-            "shed_from_measurement": "Replace shedding power by measurement",
-            "restore_watts": "Power when switching back on (W)",
-            "restore_from_measurement": "Replace restore power by measurement"
+            "power_sensor": "Power sensor 📈 (optional)"
           },
           "data_description": {
             "switch_entity": "Switch that V15 may turn off.",
             "priority": "1 = shed first. Equal values are ordered alphabetically by name, as in the list.",
             "load_type": "Simple: shedding means doing without (heating element, ventilation).\nDeferrable: shedding means postponing – the device catches up afterwards (power station, battery charger, fridge, water heater). Needs a power sensor.",
-            "power_sensor": "Measures the actual power of this load (W or kW). Never the grid sensor; one sensor per load.",
-            "shed_watts": "Power in normal operation – not the startup peak (the 15-minute average is what counts).\nAlso used for switching back on if nothing is entered there.",
-            "shed_from_measurement": "With a power sensor: V15 uses the measured or learned power; the entered value stays the fallback.\nWithout an entered value the load is used only once a plausible reading exists.",
-            "restore_watts": "Power right after switching back on, e.g. a power station recharging (240 W instead of 100 W in operation). Empty = power when shedding.",
-            "restore_from_measurement": "With a power sensor: V15 learns the catch-up power from the first minutes after switching back on (median, at least 3 events).\nUntil then the highest plausible reading applies."
-          },
-          "sections": {
-            "times": {
-              "name": "Times and limits",
-              "description": "In addition to the general settings; the stricter value applies. Empty = no limit.",
-              "data": {
-                "min_off_minutes": "Minimum off time (min)",
-                "min_on_minutes": "Minimum on time (min)",
-                "max_off_minutes": "Maximum off time (min)",
-                "max_requests_per_day": "Maximum requests per day",
-                "daily_quota_hours": "Daily quota (h)"
-              },
-              "data_description": {
-                "min_off_minutes": "The load stays off at least this long after shedding (device protection, e.g. compressor rest).",
-                "min_on_minutes": "The load stays on at least this long after switching back on before it may be shed again.",
-                "max_off_minutes": "Per request. Afterwards the load is switched back on and is not available for shedding until the minimum on time has passed.\nWith device fallback also the hard limit in the device.",
-                "max_requests_per_day": "How often the load may be shed per calendar day. Empty or 0 = unlimited.",
-                "daily_quota_hours": "Total off time per calendar day. Afterwards the load is not available until the next day."
-              }
-            },
-            "energy_account": {
-              "name": "Energy account (deferrable only)",
-              "description": "For loads that recharge after shedding. V15 estimates the deficit while shed and measures the catch-up.",
-              "data": {
-                "max_deficit_wh": "Maximum deficit (Wh)",
-                "daily_quota_wh": "Daily quota (Wh)",
-                "charge_loss_percent": "Charging losses (%)"
-              },
-              "data_description": {
-                "max_deficit_wh": "The most energy that may be missing, e.g. 250 Wh of a 512 Wh power station – the rest stays reserve.\nWhen reached, the load is switched back on.",
-                "daily_quota_wh": "Shed energy per calendar day. Afterwards the load is not available until the next day.",
-                "charge_loss_percent": "Estimated losses when recharging; a starting value that V15 corrects from measurements.\nTypical: power station 25 %, battery charger 15 %, fridge/water heater 0 %."
-              }
-            },
-            "fallback": {
-              "name": "Fallback",
-              "description": "The device switches itself back on if V15 does not renew the permission in time (Home Assistant down, network failure).",
-              "data": {
-                "device_fallback": "Use device fallback",
-                "non_critical": "Non-critical – may stay off indefinitely if Home Assistant fails"
-              },
-              "data_description": {
-                "device_fallback": "Shelly (Gen2+) and Tasmota only.\nV15 grants a 10-minute permission when shedding and keeps renewing it. Needs a maximum off time.",
-                "non_critical": "Required for new loads without device fallback, e.g. a heating element.\nNot for fridges or devices that supply something important."
-              }
-            }
+            "power_sensor": "Measures the actual power of this load (W or kW). Never the grid sensor; one sensor per load."
           }
         },
         "reconfigure": {
           "title": "Edit load",
-          "description": "Device fallback for the selected switch: **{fallback}**.\n\nEverything except switch and priority is optional – empty fields behave as before.",
+          "description": "Page 1 of 2: which switch and which load type.\nThe next page covers power values, times and fallback.",
           "data": {
             "switch_entity": "Switch",
             "priority": "Priority",
             "load_type": "Load type",
-            "power_sensor": "Power sensor 📈 (optional)",
+            "power_sensor": "Power sensor 📈 (optional)"
+          },
+          "data_description": {
+            "switch_entity": "Switch that V15 may turn off.",
+            "priority": "1 = shed first. Equal values are ordered alphabetically by name, as in the list.",
+            "load_type": "Simple: shedding means doing without (heating element, ventilation).\nDeferrable: shedding means postponing – the device catches up afterwards (power station, battery charger, fridge, water heater). Needs a power sensor.",
+            "power_sensor": "Measures the actual power of this load (W or kW). Never the grid sensor; one sensor per load."
+          }
+        },
+        "details": {
+          "title": "Power, times and fallback",
+          "description": "Device fallback for this switch: **{fallback}**.\n\nEverything is optional – empty fields behave as before.",
+          "data": {
             "shed_watts": "Power when shedding (W)",
             "shed_from_measurement": "Replace shedding power by measurement",
             "restore_watts": "Power when switching back on (W)",
             "restore_from_measurement": "Replace restore power by measurement"
           },
           "data_description": {
-            "switch_entity": "Switch that V15 may turn off.",
-            "priority": "1 = shed first. Equal values are ordered alphabetically by name, as in the list.",
-            "load_type": "Simple: shedding means doing without (heating element, ventilation).\nDeferrable: shedding means postponing – the device catches up afterwards (power station, battery charger, fridge, water heater). Needs a power sensor.",
-            "power_sensor": "Measures the actual power of this load (W or kW). Never the grid sensor; one sensor per load.",
             "shed_watts": "Power in normal operation – not the startup peak (the 15-minute average is what counts).\nAlso used for switching back on if nothing is entered there.",
             "shed_from_measurement": "With a power sensor: V15 uses the measured or learned power; the entered value stays the fallback.\nWithout an entered value the load is used only once a plausible reading exists.",
             "restore_watts": "Power right after switching back on, e.g. a power station recharging (240 W instead of 100 W in operation). Empty = power when shedding.",
@@ -485,22 +439,22 @@
               }
             },
             "energy_account": {
-              "name": "Energy account (deferrable only)",
-              "description": "For loads that recharge after shedding. V15 estimates the deficit while shed and measures the catch-up.",
+              "name": "Energy account",
+              "description": "For loads that recharge after shedding.\nV15 estimates the energy used while shed and measures the catch-up.",
               "data": {
-                "max_deficit_wh": "Maximum deficit (Wh)",
+                "max_deficit_wh": "Maximum usable energy (Wh)",
                 "daily_quota_wh": "Daily quota (Wh)",
                 "charge_loss_percent": "Charging losses (%)"
               },
               "data_description": {
-                "max_deficit_wh": "The most energy that may be missing, e.g. 250 Wh of a 512 Wh power station – the rest stays reserve.\nWhen reached, the load is switched back on.",
+                "max_deficit_wh": "The most energy that may be used, e.g. 250 Wh of a 512 Wh power station – the rest stays reserve.\nWhen the value is reached, the load is switched back on.",
                 "daily_quota_wh": "Shed energy per calendar day. Afterwards the load is not available until the next day.",
                 "charge_loss_percent": "Estimated losses when recharging; a starting value that V15 corrects from measurements.\nTypical: power station 25 %, battery charger 15 %, fridge/water heater 0 %."
               }
             },
             "fallback": {
               "name": "Fallback",
-              "description": "The device switches itself back on if V15 does not renew the permission in time (Home Assistant down, network failure).",
+              "description": "The device switches itself back on if V15 does not renew the permission in time (Home Assistant down, network failure).\nWithout device fallback (e.g. Zigbee) only the \"non-critical\" confirmation remains.",
               "data": {
                 "device_fallback": "Use device fallback",
                 "non_critical": "Non-critical – may stay off indefinitely if Home Assistant fails"
@@ -517,7 +471,7 @@
         "load_already_configured": "This switch is already configured as a load.",
         "load_power_sensor_conflict": "The power sensor must not be the grid sensor and may be assigned to only one load.",
         "deferrable_needs_sensor": "Load type \"deferrable\" needs a power sensor.",
-        "deferrable_needs_limit": "Load type \"deferrable\" needs a maximum deficit or a maximum off time.",
+        "deferrable_needs_limit": "Load type \"deferrable\" needs a maximum usable energy or a maximum off time.",
         "restore_without_shed_power": "A restore power without a shedding power is not possible – enter a shedding power or replace it by measurement.",
         "min_off_above_max_off": "The minimum off time is longer than the maximum off time.",
         "fallback_not_supported": "This switch offers no device fallback (Shelly Gen2+ and Tasmota only).",
