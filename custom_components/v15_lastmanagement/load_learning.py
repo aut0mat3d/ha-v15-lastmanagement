@@ -47,6 +47,7 @@ import math
 
 MAX_SAMPLES = 2880          # per-minute averages kept (2 days of running time)
 MIN_SAMPLES = 30            # minutes of running data before a value counts as learned
+MIN_REFERENCE_SAMPLES = 5   # enough to tell "running" from "catching up"
 MIN_COVERAGE_S = 45         # a minute needs this much observed time to count
 MAX_GAP_S = 60              # longer gaps between observations are not bridged
 MIN_OFF_FOR_CATCH_UP_S = 60
@@ -235,11 +236,13 @@ class LoadLearner:
         self._off_since = None
         if off_s is not None and off_s >= MIN_OFF_FOR_CATCH_UP_S:
             self._phase = {"start": now, "off_s": off_s, "minutes": [],
-                           "running": self.running_median(), "before_w": self._before_w}
+                           "running": self.reference_power(), "before_w": self._before_w}
 
     def _phase_minute(self, average):
         phase = self._phase
         phase["minutes"].append(average)
+        if phase["running"] is None:  # reference found later (few minutes yet)
+            phase["running"] = self.reference_power()
         minutes = phase["minutes"]
         running = phase["running"]
         n = CATCH_UP_SETTLE_MIN
@@ -295,6 +298,16 @@ class LoadLearner:
         if self._last_on and self._last_w is not None:
             return "running" if self._last_w > self.standby_w else "standby"
         return "unknown"
+
+    def reference_power(self):
+        """Running level to compare a catch-up phase with: the median of the
+        running minutes once there are a few, else the power at switch-off
+        if the load was running then. Not yet a learned value."""
+        if len(self.samples) >= MIN_REFERENCE_SAMPLES:
+            return _median(self.samples)
+        if self._before_w is not None and self._before_w > self.standby_w:
+            return self._before_w
+        return None
 
     def running_median(self):
         return _median(self.samples) if len(self.samples) >= MIN_SAMPLES else None

@@ -90,8 +90,7 @@ class TestCatchUp(unittest.TestCase):
 
     def test_without_running_power_catch_up_ends_after_15_minutes(self):
         learner = learning.LoadLearner("sensor.ps", standby_w=10)
-        t = run(learner, T0, 1, 100.0)
-        t = run(learner, t, 30, 0.0, on=False)
+        t = run(learner, T0, 30, 0.0, on=False)  # nothing known about the load
         run(learner, t, 20, 240.0)
         event = learner.catch_ups[-1]
         self.assertEqual(event["reason"], "max")
@@ -178,6 +177,17 @@ class TestStorage(unittest.TestCase):
         event = again.catch_ups[-1]
         self.assertEqual(event["before_w"], 100.0)
         self.assertEqual(event["off_s"], 20 * 60)
+
+    def test_recharge_before_running_power_is_learned(self):
+        learner = learning.LoadLearner("sensor.ups", standby_w=10)
+        t = run(learner, T0, 21, 100.0)                 # 20 minutes: not learned yet
+        t = run(learner, t, 60, 0.0, on=False)
+        t = run(learner, t, 30, 385.0)
+        self.assertEqual(learner.state(), "catching_up")
+        run(learner, t, 5, 100.0)
+        self.assertEqual(learner.catch_ups[-1]["reason"], "settled")
+        self.assertEqual(learner.catch_ups[-1]["minutes"], 30)
+        self.assertLess(learner.max_running, 101)
 
     def test_shed_again_while_recharging(self):
         learner = learning.LoadLearner("sensor.ups", standby_w=10)
