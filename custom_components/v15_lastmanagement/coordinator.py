@@ -365,6 +365,7 @@ class V15Monitor:
                 "restore_source": effective["restore_source"],
                 "median_w": _round(learned.get("median_w")), "p95_w": _round(learned.get("p95_w")),
                 "max_w": _round(learned.get("max_w")),
+                "highest_w": _round(learned.get("highest_w")),
                 "catch_up_w": _round(learned.get("catch_up_w")),
                 "catch_up_events": learned.get("catch_up_events", 0),
                 "state": learner.state() if learner else None,

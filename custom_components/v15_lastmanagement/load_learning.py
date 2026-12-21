@@ -36,8 +36,9 @@ mode. It learns from every off/on transition, not only from V15's own.
 
 Safety rules (see ``effective_powers``):
 * a learned value is used only once enough plausible data exists,
-* until the catch-up power is learned, the highest plausible minute
-  average seen so far is used (conservative),
+* until the catch-up power is learned, the higher of the entered restore
+  power and the highest plausible minute average seen so far (running or
+  catching up) is used (conservative),
 * without an entered or learned value a load that asks for measurement is
   in its learning phase and is neither shed nor restored.
 """
@@ -333,6 +334,9 @@ class LoadLearner:
             "p95_w": _percentile(self.samples, 0.95) if learned else None,
             "max_w": self.max_running if learned else None,
             "catch_up_w": catch_up,
+            # highest plausible minute seen, running or catching up (any amount of data)
+            "highest_w": max([w for w in [self.max_running] + [e.get("max_w") for e in self.catch_ups]
+                              if _plausible(w)], default=None),
             "catch_up_events": len(self.catch_ups),
             "status": STATUS_LEARNED if learned else STATUS_COLLECTING,
         }
@@ -368,14 +372,14 @@ def effective_powers(load, learned):
     restore, restore_source = None, None
     if has_sensor and load.get("restore_from_measurement"):
         catch_up = valid(learned.get("catch_up_w"))
+        highest = valid(learned.get("highest_w"))
         if catch_up is not None:
             restore, restore_source = catch_up, SOURCE_LEARNED
+        elif highest is not None and (entered_restore is None or highest > entered_restore):
+            # Not learned yet: the higher of entry and highest measurement.
+            restore, restore_source = highest, SOURCE_PROVISIONAL
         elif entered_restore is not None:
             restore, restore_source = entered_restore, SOURCE_ENTERED
-        else:
-            maximum = valid(learned.get("max_w"))
-            if maximum is not None:
-                restore, restore_source = maximum, SOURCE_PROVISIONAL
     if restore is None and entered_restore is not None:
         restore, restore_source = entered_restore, SOURCE_ENTERED
     if restore is None and shed is not None:

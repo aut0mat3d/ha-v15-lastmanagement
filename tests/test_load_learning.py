@@ -141,6 +141,7 @@ class TestStorage(unittest.TestCase):
         self.assertEqual(event["minutes"], 50)
         self.assertAlmostEqual(event["median_w"], 240.0, delta=0.5)
         self.assertAlmostEqual(event["extra_wh"], 140 * 50 / 60, delta=3)
+        self.assertAlmostEqual(learner.result()["highest_w"], 240.0, delta=0.5)
         self.assertAlmostEqual(learner.result()["p95_w"], 100.0, delta=0.5)
 
     def test_recharge_survives_restart(self):
@@ -253,12 +254,19 @@ class TestEffectivePowers(unittest.TestCase):
     def test_restore_before_learned_entered_then_provisional(self):
         load = {"power_sensor": "sensor.ps", "shed_watts": 90, "restore_watts": 200,
                 "restore_from_measurement": True}
-        partial = {**self.LEARNED, "catch_up_w": None}
+        partial = {**self.LEARNED, "catch_up_w": None, "highest_w": 144.0}
         eff = learning.effective_powers(load, partial)
         self.assertEqual((eff["restore_w"], eff["restore_source"]), (200, "entered"))
         load.pop("restore_watts")
         eff = learning.effective_powers(load, partial)
         self.assertEqual((eff["restore_w"], eff["restore_source"]), (144.0, "provisional"))
+
+    def test_measured_catch_up_above_entry_wins_before_learned(self):
+        # Powerstation 2026-12-21: entered 240 W, one recharge measured 393 W.
+        load = {"power_sensor": "sensor.ps", "shed_watts": 100, "restore_watts": 240,
+                "restore_from_measurement": True}
+        eff = learning.effective_powers(load, {"catch_up_w": None, "highest_w": 393.2})
+        self.assertEqual((eff["restore_w"], eff["restore_source"]), (393.2, "provisional"))
 
     def test_without_sensor_flags_have_no_effect(self):
         load = {"shed_watts": 90, "shed_from_measurement": True, "restore_from_measurement": True}
