@@ -106,6 +106,7 @@ class V15Monitor:
         self.learners = {switch: LoadLearner(sensor, standby_w)
                          for switch, sensor in self.all_load_sensors.items()}
         self.learning_storage = None
+        self._stop_listener = None
         self._learning_dirty = False
         self._learning_saved = None
         self.effective = {}
@@ -655,6 +656,9 @@ class V15Monitor:
     async def async_start(self):
         await self.costs.async_load()
         await self._async_load_learning()
+        # HA does not unload integrations when it stops: save learning then.
+        self._stop_listener = self.hass.bus.async_listen_once(
+            "homeassistant_stop", self._async_save_learning_at_stop)  # EVENT_HOMEASSISTANT_STOP
         self.listeners.append(async_track_state_change_event(
             self.hass, [self.grid_entity], self.update
         ))
@@ -692,7 +696,14 @@ class V15Monitor:
         for switch, sensor in self.all_load_sensors.items():
             self.learners[switch] = LoadLearner.from_dict(stored.get(switch), sensor, standby_w)
 
+    async def _async_save_learning_at_stop(self, _event):
+        self._stop_listener = None
+        await self.learning_storage.async_save(self._learning_snapshot())
+
     async def async_stop(self):
+        if self._stop_listener is not None:
+            self._stop_listener()
+            self._stop_listener = None
         if self.learning_storage is not None:
             await self.learning_storage.async_save(self._learning_snapshot())
         self.evcc.deactivate("HA-Neustart oder Konfigurationswechsel; keine automatische evcc-Freigabe")

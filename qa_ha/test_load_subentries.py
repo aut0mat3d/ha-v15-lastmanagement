@@ -582,3 +582,14 @@ async def test_learning_is_saved_regularly(hass: HomeAssistant, hass_storage):
     key = f"v15_lastmanagement.{entry.entry_id}.learning"
     assert SW[0] in hass_storage[key]["data"]
     assert hass_storage[key]["data"][SW[0]]["sensor"] == PW[0]
+
+
+async def test_learning_is_saved_when_ha_stops(hass: HomeAssistant, hass_storage):
+    entry = await setup_legacy(hass)
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    monitor.learners[SW[0]].samples.append(123.0)
+    hass.bus.async_fire("homeassistant_stop")
+    await hass.async_block_till_done()
+    key = f"v15_lastmanagement.{entry.entry_id}.learning"
+    assert 123.0 in hass_storage[key]["data"][SW[0]]["samples"]
+    assert await hass.config_entries.async_unload(entry.entry_id)
