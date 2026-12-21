@@ -202,7 +202,8 @@ class TestEnergyAccount(unittest.TestCase):
 
 class TestNearTheLimit(unittest.TestCase):
     def test_switched_on_by_others_just_below_the_limit_waits_until_full(self):
-        usage = limits.LoadUsage(account_wh=246.0)   # Berry switched it on at 246 Wh
+        usage = limits.LoadUsage()
+        usage.account_wh = 246.0                     # Berry switched it on at 246 Wh
         self.assertEqual(limits.shed_block(STATION, usage, 180, 117), "energy")
         usage.account_wh = 230.0                     # recharged a little
         self.assertEqual(limits.shed_block(STATION, usage, 180, 117), "energy")
