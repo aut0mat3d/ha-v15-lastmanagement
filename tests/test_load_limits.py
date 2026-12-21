@@ -178,6 +178,12 @@ class TestEnergyAccount(unittest.TestCase):
         self.assertEqual(limits.forced_restore({**STATION, "max_off_minutes": 0}, usage), "max_energy")
         # ... and not while it lacks too much
         self.assertEqual(limits.shed_block(STATION, usage, 3600, 110), "energy")
+        # after reaching the limit: not before it is full, even if it lacks less
+        self.account(usage, 10 * 60, catching_up=True, power_w=390.0)
+        self.assertLess(usage.account_wh, 220)
+        self.assertEqual(limits.shed_block(STATION, usage, 3600, 110), "energy")
+        self.account(usage, 60, full=True)
+        self.assertIsNone(limits.shed_block(STATION, usage, 3600, 110))
 
     def test_simple_loads_have_no_account(self):
         usage = limits.LoadUsage()

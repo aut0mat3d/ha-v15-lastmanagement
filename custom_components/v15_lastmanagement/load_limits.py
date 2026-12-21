@@ -28,6 +28,8 @@ Energy account (step 4, deferrable loads): the energy a storage lacks.
   running level x (1 - charging losses).
 * When the storage is back at running level ("full"), the account is 0, and
   the losses of that cycle are measured (lack / charged).
+* Once the maximum usable energy was reached, the storage is not shed
+  again before it is full (no hovering at the limit).
 The maximum usable energy is checked against the account, so a storage shed
 again while still recharging keeps its remaining lack.
 """
@@ -90,6 +92,7 @@ class LoadUsage:
         self.cycle_lack_wh = 0.0               # since the last "full", for the measured losses
         self.cycle_charged_wh = 0.0
         self.measured_loss_pct = None
+        self.wait_full = False                 # max usable energy was reached: not before full
         self._off_at = None
 
     def to_dict(self):
@@ -100,6 +103,7 @@ class LoadUsage:
                 "cycle_lack_wh": round(self.cycle_lack_wh, 1),
                 "cycle_charged_wh": round(self.cycle_charged_wh, 1),
                 "measured_loss_pct": self.measured_loss_pct,
+                "wait_full": self.wait_full,
                 "on_since": self.on_since.isoformat() if self.on_since else None,
                 "seen": self.seen.isoformat() if self.seen else None}
 
@@ -116,6 +120,7 @@ class LoadUsage:
         for key in ("account_wh", "cycle_lack_wh", "cycle_charged_wh"):
             value = _number(data.get(key))
             setattr(usage, key, value or 0.0)
+        usage.wait_full = bool(data.get("wait_full"))
         usage.measured_loss_pct = data.get("measured_loss_pct") if isinstance(
             data.get("measured_loss_pct"), (int, float)) else None
         try:
@@ -212,6 +217,7 @@ def update_account(usage, details, seconds, *, switch_off, rate_w, catching_up,
                 usage.measured_loss_pct = round(loss * 100, 1)
                 measured = True
         usage.account_wh = usage.cycle_lack_wh = usage.cycle_charged_wh = 0.0
+        usage.wait_full = False
         return measured
     if catching_up and power_w is not None and base_w is not None and power_w > base_w:
         charged = (power_w - base_w) * seconds / 3600
@@ -232,7 +238,9 @@ def shed_block(details, usage, on_for_s, rate_w):
     min_off_s = min_off_seconds(details)
     if is_deferrable(details):
         max_energy = _number(details.get(CONF_MAX_DEFICIT_WH))
-        if max_energy is not None and usage.account_wh + (rate_w or 0) * min_off_s / 3600 > max_energy:
+        if max_energy is not None and (
+                usage.wait_full
+                or usage.account_wh + (rate_w or 0) * min_off_s / 3600 > max_energy):
             return BLOCK_ENERGY
         quota_wh = _number(details.get(CONF_QUOTA_WH))
         if quota_wh is not None:
@@ -255,6 +263,7 @@ def forced_restore(details, usage):
     if is_deferrable(details):
         max_energy = _number(details.get(CONF_MAX_DEFICIT_WH))
         if max_energy and usage.account_wh >= max_energy:
+            usage.wait_full = True  # not shed again before it is full
             return RESTORE_MAX_ENERGY
         quota_wh = _number(details.get(CONF_QUOTA_WH))
         if quota_wh and usage.shed_wh >= quota_wh:
