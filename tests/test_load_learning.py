@@ -189,14 +189,31 @@ class TestStorage(unittest.TestCase):
         self.assertEqual(learner.catch_ups[-1]["minutes"], 30)
         self.assertLess(learner.max_running, 101)
 
+    def test_off_blip_at_ha_start_keeps_the_phase(self):
+        learner = learning.LoadLearner("sensor.ups", standby_w=10)
+        t = run(learner, T0, 40, 100.0)
+        t = run(learner, t, 60, 0.0, on=False)
+        t = run(learner, t, 10, 385.0)
+        learner.observe(t, None, None)                       # unavailable
+        learner.observe(t + timedelta(seconds=1), False, None)  # restored off
+        t = run(learner, t + timedelta(seconds=2), 20, 385.0)
+        self.assertEqual(learner.state(), "catching_up")
+        run(learner, t, 5, 100.0)
+        event = learner.catch_ups[-1]
+        self.assertEqual(event["reason"], "settled")
+        self.assertEqual(event["off_s"], 3600)
+        self.assertLess(learner.max_running, 101)
+
     def test_shed_again_while_recharging(self):
         learner = learning.LoadLearner("sensor.ups", standby_w=10)
         t = run(learner, T0, 40, 100.0)
         t = run(learner, t, 30, 0.0, on=False)
         t = run(learner, t, 10, 240.0)
         t = run(learner, t, 5, 0.0, on=False)
-        self.assertEqual(learner.catch_ups[-1]["reason"], "interrupted")
         self.assertEqual(learner.state(), "off")
+        run(learner, t, 3, 385.0)  # the next phase begins, the first is kept
+        self.assertEqual(learner.catch_ups[-1]["reason"], "interrupted")
+        self.assertEqual(learner.state(), "catching_up")
 
 
 class TestPersistence(unittest.TestCase):

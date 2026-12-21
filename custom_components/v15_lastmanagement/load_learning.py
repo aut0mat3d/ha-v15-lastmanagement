@@ -227,14 +227,16 @@ class LoadLearner:
     # --- catch-up phases ---------------------------------------------------
     def _on_transition(self, now, switch_on):
         if not switch_on:
-            if self._phase is not None:
-                self._finish_phase("interrupted")
+            # A running phase is kept: short off blips (e.g. Tasmota reports
+            # unavailable -> off -> on when HA starts) must not end it.
             self._off_since = now
             self._before_w = self._last_w  # power at switch-off (None if unknown)
             return
         off_s = (now - self._off_since).total_seconds() if self._off_since else None
         self._off_since = None
         if off_s is not None and off_s >= MIN_OFF_FOR_CATCH_UP_S:
+            if self._phase is not None:
+                self._finish_phase("interrupted")
             self._phase = {"start": now, "off_s": off_s, "minutes": [],
                            "running": self.reference_power(), "before_w": self._before_w}
 
