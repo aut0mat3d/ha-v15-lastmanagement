@@ -111,6 +111,7 @@ class LoadLearner:
         self._off_since = None
         self._phase = None
         self.changed = False
+        self.settled_count = 0  # runtime: phases that ended at running level ("full")
         self._version = 0
         self._cached = None
 
@@ -288,6 +289,8 @@ class LoadLearner:
             "extra_wh": round(sum(max(0.0, m - running) for m in minutes) / 60, 1),
             "reason": reason,
         })
+        if reason == "settled":
+            self.settled_count += 1
         self.changed = True
         self._version += 1
 

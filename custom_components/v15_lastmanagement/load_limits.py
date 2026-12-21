@@ -18,16 +18,26 @@ These are the load's own safety limits ("what the owner allows"); a load
 whose quota is used up is not shed again before midnight.
 
 Shed energy is estimated while the load is off: ``rate_w`` x off time, with
-``rate_w`` = the highest of the power at switch-off, the learned p95 and the
-entered shedding power, plus 10 %. (Step 4 refines this with the measured
-catch-up.)
+``rate_w`` = the highest of the power at switch-off (the running level if it
+was recharging), the learned p95 and the entered shedding power, plus 10 %.
+
+Energy account (step 4, deferrable loads): the energy a storage lacks.
+* While its switch is off (by anyone), it grows by ``rate_w`` x time: the
+  storage supplies its load from the battery.
+* While it recharges, it shrinks by the measured charging power above the
+  running level x (1 - charging losses).
+* When the storage is back at running level ("full"), the account is 0, and
+  the losses of that cycle are measured (lack / charged).
+The maximum usable energy is checked against the account, so a storage shed
+again while still recharging keeps its remaining lack.
 """
 from datetime import datetime
 import math
 
 from .loads import (
     CONF_LOAD_TYPE, LOAD_DEFERRABLE, CONF_MIN_ON_MIN, CONF_MAX_OFF_MIN, CONF_MAX_REQUESTS,
-    CONF_QUOTA_H, CONF_QUOTA_WH, CONF_MAX_DEFICIT_WH, min_off_seconds,
+    CONF_QUOTA_H, CONF_QUOTA_WH, CONF_MAX_DEFICIT_WH, CONF_LOSS_PCT, DEFAULT_LOSS_PCT,
+    min_off_seconds,
 )
 
 RATE_MARGIN = 1.10
@@ -37,6 +47,7 @@ RESTART_GAP_S = 15 * 60  # "on since" survives a restart of at most this long
 BLOCK_MIN_ON = "min_on"
 BLOCK_REQUESTS = "requests"
 BLOCK_QUOTA = "quota"
+BLOCK_ENERGY = "energy"  # storage still lacks too much energy
 
 RESTORE_MAX_OFF = "max_off"
 RESTORE_QUOTA = "quota"
@@ -75,12 +86,20 @@ class LoadUsage:
         self.rate_w = rate_w                   # while shed
         self.on_since = on_since               # switch on since (own record, survives restarts)
         self.seen = seen                       # last time V15 saw the switch
+        self.account_wh = 0.0                  # energy a storage lacks (not reset at midnight)
+        self.cycle_lack_wh = 0.0               # since the last "full", for the measured losses
+        self.cycle_charged_wh = 0.0
+        self.measured_loss_pct = None
         self._off_at = None
 
     def to_dict(self):
         return {"day": self.day, "requests": self.requests, "shed_s": round(self.shed_s),
                 "shed_wh": round(self.shed_wh, 1), "off_s": round(self.off_s),
                 "off_wh": round(self.off_wh, 1), "rate_w": self.rate_w,
+                "account_wh": round(self.account_wh, 1),
+                "cycle_lack_wh": round(self.cycle_lack_wh, 1),
+                "cycle_charged_wh": round(self.cycle_charged_wh, 1),
+                "measured_loss_pct": self.measured_loss_pct,
                 "on_since": self.on_since.isoformat() if self.on_since else None,
                 "seen": self.seen.isoformat() if self.seen else None}
 
@@ -94,6 +113,11 @@ class LoadUsage:
                         _number(data.get("rate_w")))
         except (TypeError, ValueError):
             return cls()
+        for key in ("account_wh", "cycle_lack_wh", "cycle_charged_wh"):
+            value = _number(data.get(key))
+            setattr(usage, key, value or 0.0)
+        usage.measured_loss_pct = data.get("measured_loss_pct") if isinstance(
+            data.get("measured_loss_pct"), (int, float)) else None
         try:
             if data.get("on_since") and data.get("seen"):
                 usage.on_since = datetime.fromisoformat(data["on_since"])
@@ -159,6 +183,43 @@ class LoadUsage:
         self.rate_w = None
 
 
+def loss_share(details):
+    value = (details or {}).get(CONF_LOSS_PCT, DEFAULT_LOSS_PCT)
+    try:
+        value = float(value)
+    except (TypeError, ValueError, OverflowError):
+        value = DEFAULT_LOSS_PCT
+    return min(0.9, max(0.0, value / 100)) if math.isfinite(value) else DEFAULT_LOSS_PCT / 100
+
+
+def update_account(usage, details, seconds, *, switch_off, rate_w, catching_up,
+                   power_w, base_w, full):
+    """Energy account of a deferrable load (see module doc). Returns True if
+    a cycle ended ("full") and the losses were measured."""
+    if not is_deferrable(details) or seconds <= 0:
+        return False
+    if switch_off:
+        if rate_w:
+            lack = rate_w * seconds / 3600
+            usage.account_wh += lack
+            usage.cycle_lack_wh += lack
+        return False
+    if full:
+        measured = False
+        if usage.cycle_lack_wh >= 20 and usage.cycle_charged_wh > usage.cycle_lack_wh * 0.5:
+            loss = 1 - usage.cycle_lack_wh / usage.cycle_charged_wh
+            if 0 <= loss <= 0.6:
+                usage.measured_loss_pct = round(loss * 100, 1)
+                measured = True
+        usage.account_wh = usage.cycle_lack_wh = usage.cycle_charged_wh = 0.0
+        return measured
+    if catching_up and power_w is not None and base_w is not None and power_w > base_w:
+        charged = (power_w - base_w) * seconds / 3600
+        usage.cycle_charged_wh += charged
+        usage.account_wh = max(0.0, usage.account_wh - charged * (1 - loss_share(details)))
+    return False
+
+
 def shed_block(details, usage, on_for_s, rate_w):
     """Reason why the load may not be shed now, or None."""
     details = details or {}
@@ -170,6 +231,9 @@ def shed_block(details, usage, on_for_s, rate_w):
         return BLOCK_REQUESTS
     min_off_s = min_off_seconds(details)
     if is_deferrable(details):
+        max_energy = _number(details.get(CONF_MAX_DEFICIT_WH))
+        if max_energy is not None and usage.account_wh + (rate_w or 0) * min_off_s / 3600 > max_energy:
+            return BLOCK_ENERGY
         quota_wh = _number(details.get(CONF_QUOTA_WH))
         if quota_wh is not None:
             needed = (rate_w or 0) * min_off_s / 3600
@@ -190,7 +254,7 @@ def forced_restore(details, usage):
         return RESTORE_MAX_OFF
     if is_deferrable(details):
         max_energy = _number(details.get(CONF_MAX_DEFICIT_WH))
-        if max_energy and usage.off_wh >= max_energy:
+        if max_energy and usage.account_wh >= max_energy:
             return RESTORE_MAX_ENERGY
         quota_wh = _number(details.get(CONF_QUOTA_WH))
         if quota_wh and usage.shed_wh >= quota_wh:
@@ -211,6 +275,11 @@ def remaining(details, usage):
         result["requests_left"] = max(0, int(max_requests) - usage.requests)
     if is_deferrable(details):
         result["shed_wh_today"] = round(usage.shed_wh, 1)
+        result["account_wh"] = round(usage.account_wh, 1)
+        result["measured_loss_pct"] = usage.measured_loss_pct
+        max_energy = _number(details.get(CONF_MAX_DEFICIT_WH))
+        if max_energy:
+            result["usable_wh_left"] = round(max(0.0, max_energy - usage.account_wh), 1)
         quota_wh = _number(details.get(CONF_QUOTA_WH))
         if quota_wh:
             result["quota_wh_left"] = round(max(0.0, quota_wh - usage.shed_wh), 1)

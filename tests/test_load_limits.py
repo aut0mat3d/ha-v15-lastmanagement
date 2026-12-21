@@ -62,10 +62,14 @@ class TestForcedRestore(unittest.TestCase):
         self.assertEqual(limits.forced_restore(FRIDGE, self.shed(FRIDGE, 66, 30 * 60)), "max_off")
 
     def test_max_usable_energy(self):
-        usage = self.shed(STATION, 110, 136 * 60)  # 110 W x 136 min = 249 Wh
-        self.assertIsNone(limits.forced_restore({**STATION, "max_off_minutes": 0}, usage))
-        usage.add_off_time(60)
-        self.assertEqual(limits.forced_restore({**STATION, "max_off_minutes": 0}, usage), "max_energy")
+        details = {**STATION, "max_off_minutes": 0}
+        usage = limits.LoadUsage()
+        limits.update_account(usage, details, 136 * 60, switch_off=True, rate_w=110,
+                              catching_up=False, power_w=None, base_w=100, full=False)
+        self.assertIsNone(limits.forced_restore(details, usage))  # 249 Wh
+        limits.update_account(usage, details, 60, switch_off=True, rate_w=110,
+                              catching_up=False, power_w=None, base_w=100, full=False)
+        self.assertEqual(limits.forced_restore(details, usage), "max_energy")
 
     def test_quota_hours_during_off(self):
         details = {"daily_quota_hours": 0.5}
@@ -137,3 +141,54 @@ class TestOnSince(unittest.TestCase):
         later = self.t0 + self.td(minutes=30)
         again = limits.LoadUsage.from_dict(usage.to_dict())
         self.assertEqual(again.observe_switch(later, True, later), 0)
+
+
+class TestEnergyAccount(unittest.TestCase):
+    """Powerstation 2026-12-21: 100 W pass-through, recharges with ~390 W, ~22 % losses."""
+
+    def account(self, usage, seconds, **kw):
+        args = dict(switch_off=False, rate_w=None, catching_up=False, power_w=None,
+                    base_w=100.0, full=False)
+        args.update(kw)
+        step = 60
+        result = False
+        for _ in range(int(seconds // step)):
+            result = limits.update_account(usage, STATION, step, **args) or result
+        return result
+
+    def test_cycle_and_measured_losses(self):
+        usage = limits.LoadUsage()
+        self.account(usage, 60 * 60, switch_off=True, rate_w=110)            # 110 Wh lack
+        self.assertAlmostEqual(usage.account_wh, 110, places=3)
+        self.account(usage, 30 * 60, catching_up=True, power_w=380.0)        # 140 Wh charged
+        self.assertAlmostEqual(usage.account_wh, max(0, 110 - 140 * 0.75), places=3)
+        self.assertTrue(self.account(usage, 60, full=True))
+        self.assertEqual(usage.account_wh, 0)
+        self.assertAlmostEqual(usage.measured_loss_pct, round((1 - 110 / 140) * 100, 1))
+
+    def test_shed_again_while_recharging_keeps_the_rest(self):
+        usage = limits.LoadUsage()
+        self.account(usage, 60 * 60, switch_off=True, rate_w=110)
+        self.account(usage, 8 * 60, catching_up=True, power_w=390.0)        # ~29 Wh back
+        rest = usage.account_wh
+        self.assertGreater(rest, 75)
+        # 250 Wh usable: shedding with 2 min minimum off is still possible ...
+        self.assertIsNone(limits.shed_block(STATION, usage, 3600, 110))
+        self.account(usage, 95 * 60, switch_off=True, rate_w=110)  # 81 + 174 Wh
+        self.assertEqual(limits.forced_restore({**STATION, "max_off_minutes": 0}, usage), "max_energy")
+        # ... and not while it lacks too much
+        self.assertEqual(limits.shed_block(STATION, usage, 3600, 110), "energy")
+
+    def test_simple_loads_have_no_account(self):
+        usage = limits.LoadUsage()
+        self.assertFalse(limits.update_account(usage, FRIDGE, 600, switch_off=True, rate_w=66,
+                                               catching_up=False, power_w=None, base_w=None,
+                                               full=False))
+        self.assertEqual(usage.account_wh, 0)
+
+    def test_account_survives_restart_and_midnight(self):
+        usage = limits.LoadUsage(day="2026-12-21")
+        self.account(usage, 30 * 60, switch_off=True, rate_w=110)
+        again = limits.LoadUsage.from_dict(usage.to_dict())
+        again.roll("2026-12-22")
+        self.assertAlmostEqual(again.account_wh, 55, places=1)

@@ -716,3 +716,45 @@ async def test_step3_rate_of_recharging_storage_is_its_running_level(hass: HomeA
     rate = monitor._shed_rate(SW[0], dt_util.utcnow())
     assert rate == 110.0  # 100 W x 1.1, not 390 W
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_step4_energy_account_cycle(hass: HomeAssistant, freezer):
+    """A storage switched off by hand lacks energy, recharges, is full again
+    and its charging losses are measured."""
+    from datetime import datetime, timedelta, timezone
+    start = datetime(2026, 12, 21, 21, 0, 2, tzinfo=timezone.utc)
+    freezer.move_to(start)
+    entry = await setup_legacy(hass)
+    first = loads_of(entry)[0]
+    hass.config_entries.async_update_subentry(entry, first, data={
+        **first.data, "load_type": "deferrable", "max_deficit_wh": 250,
+        "charge_loss_percent": 25})
+    await hass.async_block_till_done()
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    monitor.learners[SW[0]].samples.extend([50.0] * 40)
+    lab_switch_services(hass)
+
+    async def run(t, minutes, on, watts):
+        for second in range(0, minutes * 60, 5):
+            freezer.move_to(t + timedelta(seconds=second))
+            hass.states.async_set(SW[0], "on" if on else "off")
+            hass.states.async_set(PW[0], str(watts if on else 0),
+                                  {"unit_of_measurement": "W"}, force_update=True)
+            hass.states.async_set(GRID, "1100", {"unit_of_measurement": "W"}, force_update=True)
+            await hass.async_block_till_done()
+        return t + timedelta(minutes=minutes)
+
+    t = await run(start, 2, True, 50)
+    t = await run(t, 20, False, 0)
+    usage = monitor.usage[SW[0]]
+    assert 33 < usage.account_wh < 38          # 110 W x 20 min
+    t = await run(t, 20, True, 200)
+    assert monitor.learners[SW[0]].state() == "catching_up"
+    assert usage.account_wh == 0               # 150 W x 0.75 x 20 min > lack
+    t = await run(t, 5, True, 50)
+    assert monitor.learners[SW[0]].catch_ups[-1]["reason"] == "settled"
+    assert usage.account_wh == 0
+    assert 20 < usage.measured_loss_pct < 33   # 1 - 36.7 / 50
+    overview = monitor.load_overview()[SW[0]]
+    assert overview["usable_wh_left"] == 250
+    assert await hass.config_entries.async_unload(entry.entry_id)

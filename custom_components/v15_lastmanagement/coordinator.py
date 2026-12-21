@@ -27,7 +27,9 @@ from .restore_logic import power_headroom_ok, periods_satisfied
 from .load_power_logic import choose_switch, shedding_capacity
 from .loads import load_settings, min_off_seconds, CONF_LOAD_DETAILS, CONF_SHED_W
 from .load_learning import LoadLearner, effective_powers
-from .load_limits import LoadUsage, shed_block, forced_restore, remaining, shed_rate, local_day
+from .load_limits import (
+    LoadUsage, shed_block, forced_restore, remaining, shed_rate, local_day, update_account,
+)
 from .load_power_logic import measured_watts
 from .evcc_control import V15EvccController
 from .home_connect_support import V15HomeConnectController
@@ -115,6 +117,8 @@ class V15Monitor:
         self.shed_blocks = {}
         self.forced_status = None
         self.forced_pending = {}
+        self._settled_seen = {}
+        self._off_rates = {}
         self._stop_listener = None
         self._learning_dirty = False
         self._learning_saved = None
@@ -252,11 +256,46 @@ class V15Monitor:
             switch_on = (None if state is None or state.state not in (STATE_ON, STATE_OFF)
                          else state.state == STATE_ON)
             on_for = usage.observe_switch(now, switch_on, getattr(state, "last_changed", None))
+            if switch_on:
+                self._off_rates.pop(switch, None)
+            if elapsed:
+                self._account_energy(switch, usage, now, elapsed, switch_on, on_for)
             reason = shed_block(self._details(switch), usage, on_for,
                                 usage.rate_w or self._shed_rate(switch, now))
             if reason:
                 blocks[switch] = reason
         self.shed_blocks = blocks
+
+    def _account_energy(self, switch, usage, now, elapsed, switch_on, on_for):
+        """Step 4: energy account of a deferrable load with a power sensor."""
+        learner = self.learners.get(switch)
+        if learner is None or switch_on is None:
+            return
+        settled = learner.settled_count != self._settled_seen.get(switch, 0)
+        self._settled_seen[switch] = learner.settled_count
+        state = learner.state()
+        full = settled or (state == "running" and on_for is not None and on_for >= 180
+                           and usage.account_wh > 0)
+        rate = None
+        if not switch_on:
+            rate = usage.rate_w if switch in self.managed_off and usage.rate_w else self._off_rate(switch, now)
+        power = None
+        if switch_on:
+            power = measured_watts(self.hass.states.get(learner.sensor), now,
+                                   int(self.config.get(CONF_STALE, DEFAULT_STALE)))
+        if update_account(usage, self._details(switch), elapsed, switch_off=not switch_on,
+                          rate_w=rate, catching_up=state == "catching_up", power_w=power,
+                          base_w=learner.reference_power(), full=full):
+            _LOGGER.info("V15 %s full again, measured charging losses %s %%",
+                         switch, usage.measured_loss_pct)
+            self._usage_dirty = True
+
+    def _off_rate(self, switch, now):
+        """Rate of a load switched off by someone else (cached per off time)."""
+        cached = self._off_rates.get(switch)
+        if cached is None:
+            cached = self._off_rates[switch] = self._shed_rate(switch, now)
+        return cached
 
     def _forced_restore_candidate(self):
         """First V15-shed load whose own limit is reached (max off, quota,
