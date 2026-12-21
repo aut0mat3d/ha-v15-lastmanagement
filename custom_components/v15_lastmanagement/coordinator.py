@@ -244,10 +244,9 @@ class V15Monitor:
             if switch in self.managed_off and elapsed:
                 usage.add_off_time(elapsed)
             state = self.hass.states.get(switch)
-            on_for = None
-            changed = getattr(state, "last_changed", None)
-            if state is not None and state.state == STATE_ON and changed is not None:
-                on_for = (now - changed).total_seconds()
+            switch_on = (None if state is None or state.state not in (STATE_ON, STATE_OFF)
+                         else state.state == STATE_ON)
+            on_for = usage.observe_switch(now, switch_on, getattr(state, "last_changed", None))
             reason = shed_block(self._details(switch), usage, on_for,
                                 usage.rate_w or self._shed_rate(switch, now))
             if reason:

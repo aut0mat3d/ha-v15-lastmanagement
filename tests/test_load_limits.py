@@ -108,3 +108,32 @@ class TestRate(unittest.TestCase):
         self.assertEqual((result["requests_left"], result["quota_wh_left"]), (2, 1150))
         result = limits.remaining({"daily_quota_hours": 1}, limits.LoadUsage(shed_s=600))
         self.assertEqual(result["quota_minutes_left"], 50)
+
+
+class TestOnSince(unittest.TestCase):
+    def setUp(self):
+        from datetime import datetime, timedelta, timezone
+        self.t0 = datetime(2026, 12, 21, 21, 0, tzinfo=timezone.utc)
+        self.td = timedelta
+
+    def test_survives_restart_and_blip(self):
+        usage = limits.LoadUsage()
+        self.assertEqual(usage.observe_switch(self.t0, True, self.t0 - self.td(hours=2)), 7200)
+        stored = usage.to_dict()
+        # HA restart 3 min later: switch reported as just changed, blip off before.
+        again = limits.LoadUsage.from_dict(stored)
+        t = self.t0 + self.td(minutes=3)
+        self.assertIsNone(again.observe_switch(t, False, t))
+        on_for = again.observe_switch(t + self.td(seconds=2), True, t + self.td(seconds=2))
+        self.assertAlmostEqual(on_for, 7200 + 182)
+
+    def test_real_off_and_long_gap_reset(self):
+        usage = limits.LoadUsage()
+        usage.observe_switch(self.t0, True, self.t0 - self.td(hours=2))
+        usage.observe_switch(self.t0 + self.td(seconds=10), False, None)
+        usage.observe_switch(self.t0 + self.td(seconds=80), False, None)
+        t = self.t0 + self.td(seconds=90)
+        self.assertEqual(usage.observe_switch(t, True, t), 0)
+        later = self.t0 + self.td(minutes=30)
+        again = limits.LoadUsage.from_dict(usage.to_dict())
+        self.assertEqual(again.observe_switch(later, True, later), 0)

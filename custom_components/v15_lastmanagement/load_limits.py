@@ -22,6 +22,7 @@ Shed energy is estimated while the load is off: ``rate_w`` x off time, with
 entered shedding power, plus 10 %. (Step 4 refines this with the measured
 catch-up.)
 """
+from datetime import datetime
 import math
 
 from .loads import (
@@ -30,6 +31,8 @@ from .loads import (
 )
 
 RATE_MARGIN = 1.10
+OFF_BLIP_S = 60          # shorter off times (e.g. Tasmota at HA start) keep "on since"
+RESTART_GAP_S = 15 * 60  # "on since" survives a restart of at most this long
 
 BLOCK_MIN_ON = "min_on"
 BLOCK_REQUESTS = "requests"
@@ -62,7 +65,7 @@ class LoadUsage:
     """Today's usage of one load; restarts at local midnight."""
 
     def __init__(self, day=None, requests=0, shed_s=0.0, shed_wh=0.0,
-                 off_s=0.0, off_wh=0.0, rate_w=None):
+                 off_s=0.0, off_wh=0.0, rate_w=None, on_since=None, seen=None):
         self.day = day
         self.requests = int(requests or 0)
         self.shed_s = float(shed_s or 0.0)     # today, all V15 off times
@@ -70,22 +73,59 @@ class LoadUsage:
         self.off_s = float(off_s or 0.0)       # current V15 off time (spans midnight)
         self.off_wh = float(off_wh or 0.0)
         self.rate_w = rate_w                   # while shed
+        self.on_since = on_since               # switch on since (own record, survives restarts)
+        self.seen = seen                       # last time V15 saw the switch
+        self._off_at = None
 
     def to_dict(self):
         return {"day": self.day, "requests": self.requests, "shed_s": round(self.shed_s),
                 "shed_wh": round(self.shed_wh, 1), "off_s": round(self.off_s),
-                "off_wh": round(self.off_wh, 1), "rate_w": self.rate_w}
+                "off_wh": round(self.off_wh, 1), "rate_w": self.rate_w,
+                "on_since": self.on_since.isoformat() if self.on_since else None,
+                "seen": self.seen.isoformat() if self.seen else None}
 
     @classmethod
     def from_dict(cls, data):
         if not isinstance(data, dict):
             return cls()
         try:
-            return cls(data.get("day"), data.get("requests"), data.get("shed_s"),
-                       data.get("shed_wh"), data.get("off_s"), data.get("off_wh"),
-                       _number(data.get("rate_w")))
+            usage = cls(data.get("day"), data.get("requests"), data.get("shed_s"),
+                        data.get("shed_wh"), data.get("off_s"), data.get("off_wh"),
+                        _number(data.get("rate_w")))
         except (TypeError, ValueError):
             return cls()
+        try:
+            if data.get("on_since") and data.get("seen"):
+                usage.on_since = datetime.fromisoformat(data["on_since"])
+                usage.seen = datetime.fromisoformat(data["seen"])
+        except (TypeError, ValueError):
+            usage.on_since = usage.seen = None
+        return usage
+
+    def observe_switch(self, now, switch_on, last_changed):
+        """Keep "on since" across short off blips and HA restarts.
+
+        After a restart HA reports every switch as just changed. A stored
+        "on since" is kept if V15 saw the switch shortly before (restart gap
+        at most 15 min) and it is on now; an off time shorter than 60 s
+        (Tasmota reports unavailable -> off -> on when HA starts) does not
+        reset it. Returns the seconds the switch has been on, or None.
+        """
+        if self.seen is not None and (now - self.seen).total_seconds() > RESTART_GAP_S:
+            self.on_since = None
+        self.seen = now
+        if switch_on is None:
+            return None
+        if not switch_on:
+            if self._off_at is None:
+                self._off_at = now
+            if (now - self._off_at).total_seconds() >= OFF_BLIP_S:
+                self.on_since = None
+            return None
+        self._off_at = None
+        if self.on_since is None:
+            self.on_since = last_changed or now
+        return max(0.0, (now - self.on_since).total_seconds())
 
     def roll(self, day):
         """New day: today's counters start again (the current off time goes on)."""
