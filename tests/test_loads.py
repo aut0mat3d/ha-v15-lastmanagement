@@ -27,14 +27,29 @@ class TestLegacyMigration(unittest.TestCase):
         self.assertEqual(new_data, {"limit_kw": 5.0, "future": 1})
         self.assertEqual(new_options, {"limit_kw": 4.0})
         self.assertEqual(result, [
-            {"switch_entity": "switch.b", "priority": 1, "shed_watts": 350.0},
-            {"switch_entity": "switch.a", "priority": 2, "shed_watts": 60.0,
-             "power_sensor": "sensor.a"},
+            {"switch_entity": "switch.b", "priority": 1, "min_off_minutes": 3,
+             "shed_watts": 350.0},
+            {"switch_entity": "switch.a", "priority": 2, "min_off_minutes": 3,
+             "shed_watts": 60.0, "power_sensor": "sensor.a"},
         ])
 
     def test_data_only_entry(self):
         _, _, result = loads.migrate_legacy({"load_switches": ["switch.a"]}, {})
-        self.assertEqual(result, [{"switch_entity": "switch.a", "priority": 1}])
+        self.assertEqual(result, [{"switch_entity": "switch.a", "priority": 1,
+                                   "min_off_minutes": 3}])
+
+    def test_general_min_off_becomes_per_load_minutes(self):
+        _, options, result = loads.migrate_legacy(
+            {}, {"load_switches": ["switch.a"], "restore_min_off_seconds": 90})
+        self.assertEqual(result[0]["min_off_minutes"], 2)  # rounded up
+        # The general value stays (Home Connect minimum pause).
+        self.assertEqual(options["restore_min_off_seconds"], 90)
+        self.assertEqual(loads.migrated_min_off_minutes(180), 3)
+        self.assertEqual(loads.migrated_min_off_minutes("x"), 5)
+        self.assertEqual(loads.min_off_seconds({"min_off_minutes": 3}), 180)
+        self.assertEqual(loads.min_off_seconds({"min_off_minutes": 0}), 0)
+        self.assertEqual(loads.min_off_seconds({}), 300)
+        self.assertEqual(loads.min_off_seconds(None), 300)
 
     def test_invalid_watts_are_not_carried_over(self):
         _, _, result = loads.migrate_legacy(

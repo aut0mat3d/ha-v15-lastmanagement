@@ -14,7 +14,7 @@
           "load_switches": "Switches eligible for load shedding (in priority order)",
           "auto_restore": "Automatically switch previously shed loads back on",
           "restore_stable_seconds": "Required period of sufficient headroom (seconds)",
-          "restore_min_off_seconds": "Minimum off duration per load (seconds)",
+          "restore_min_off_seconds": "Minimum pause Home Connect (seconds)",
           "restore_margin_watts": "Additional power margin for restoration (W)",
           "evcc_configured": "Configure optional evcc charging-point control",
           "home_connect_pause_buttons": "Home Connect PauseProgram buttons (optional)",
@@ -33,7 +33,7 @@
           "load_switches": "Select only explicitly approved, non-critical switches. The order determines which load is shed first.",
           "auto_restore": "Only loads that V15 itself switched off in this run can be restored after sufficient power headroom. Live control must also be enabled separately.",
           "restore_stable_seconds": "Available headroom must remain sufficient for this long before restoration is permitted.",
-          "restore_min_off_seconds": "A load shed by V15 remains off for at least this period, even if headroom becomes available sooner.",
+          "restore_min_off_seconds": "A Home Connect appliance paused by V15 stays paused at least this long.\nShed loads have their own minimum off time since 3b (in the load under \"Times and limits\").",
           "restore_margin_watts": "Extra headroom, in watts, required in addition to the estimated load power when switching it on.",
           "evcc_configured": "Adds a separate setup step for evcc entities. Charging is never controlled until the separate V15 evcc charging control switch is explicitly enabled. Disable other automations controlling the evcc maximum current beforehand.",
           "home_connect_pause_buttons": "Select only non-critical devices offering PauseProgram. ResumeProgram and state confirmation are required; cloud commands may be delayed.",
@@ -179,7 +179,7 @@
           "stale_seconds": "Maximum age of a measurement (seconds)",
           "auto_restore": "Automatically switch previously shed loads back on",
           "restore_stable_seconds": "Required period of sufficient headroom (seconds)",
-          "restore_min_off_seconds": "Minimum off duration per load (seconds)",
+          "restore_min_off_seconds": "Minimum pause Home Connect (seconds)",
           "restore_margin_watts": "Additional power margin for restoration (W)",
           "evcc_configured": "Configure optional evcc charging-point control",
           "home_connect_pause_buttons": "Home Connect PauseProgram buttons (optional)",
@@ -198,7 +198,7 @@
           "stale_seconds": "Older measurements are treated as invalid. V15 does not switch any loads when measurements are invalid.",
           "auto_restore": "Only loads that V15 itself switched off in this run can be restored after sufficient power headroom. Live control must also be enabled separately.",
           "restore_stable_seconds": "Available headroom must remain sufficient for this long before restoration is permitted.",
-          "restore_min_off_seconds": "A load shed by V15 remains off for at least this period, even if headroom becomes available sooner.",
+          "restore_min_off_seconds": "A Home Connect appliance paused by V15 stays paused at least this long.\nShed loads have their own minimum off time since 3b (in the load under \"Times and limits\").",
           "restore_margin_watts": "Extra headroom, in watts, required in addition to the estimated load power when switching it on.",
           "evcc_configured": "Adds a separate setup step for evcc entities. Charging is never controlled until the separate V15 evcc charging control switch is explicitly enabled. Disable other automations controlling the evcc maximum current beforehand.",
           "home_connect_pause_buttons": "Select only non-critical devices offering PauseProgram. ResumeProgram and state confirmation are required; cloud commands may be delayed.",
@@ -414,7 +414,7 @@
           "sections": {
             "times": {
               "name": "Times and limits",
-              "description": "In addition to the general settings; the stricter value applies. Empty = no limit.",
+              "description": "Empty = no limit; except the minimum off time: empty = 5 minutes.",
               "data": {
                 "min_off_minutes": "Minimum off time (min)",
                 "min_on_minutes": "Minimum on time (min)",
@@ -423,7 +423,7 @@
                 "daily_quota_hours": "Daily quota (h)"
               },
               "data_description": {
-                "min_off_minutes": "The load stays off at least this long after shedding (device protection, e.g. compressor rest).",
+                "min_off_minutes": "The load stays off at least this long after shedding (device protection, e.g. compressor rest).\nEmpty = 5 minutes, 0 = none.",
                 "min_on_minutes": "The load stays on at least this long after switching back on before it may be shed again.",
                 "max_off_minutes": "Per request. Afterwards the load is switched back on and is not available for shedding until the minimum on time has passed.\nWith device fallback also the hard limit in the device.",
                 "max_requests_per_day": "How often the load may be shed per calendar day. Empty or 0 = unlimited.",
@@ -476,7 +476,7 @@
           "sections": {
             "times": {
               "name": "Times and limits",
-              "description": "In addition to the general settings; the stricter value applies. Empty = no limit.",
+              "description": "Empty = no limit; except the minimum off time: empty = 5 minutes.",
               "data": {
                 "min_off_minutes": "Minimum off time (min)",
                 "min_on_minutes": "Minimum on time (min)",
@@ -485,7 +485,7 @@
                 "daily_quota_hours": "Daily quota (h)"
               },
               "data_description": {
-                "min_off_minutes": "The load stays off at least this long after shedding (device protection, e.g. compressor rest).",
+                "min_off_minutes": "The load stays off at least this long after shedding (device protection, e.g. compressor rest).\nEmpty = 5 minutes, 0 = none.",
                 "min_on_minutes": "The load stays on at least this long after switching back on before it may be shed again.",
                 "max_off_minutes": "Per request. Afterwards the load is switched back on and is not available for shedding until the minimum on time has passed.\nWith device fallback also the hard limit in the device.",
                 "max_requests_per_day": "How often the load may be shed per calendar day. Empty or 0 = unlimited.",

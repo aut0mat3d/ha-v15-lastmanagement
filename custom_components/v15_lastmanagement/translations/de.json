@@ -14,7 +14,7 @@
           "load_switches": "Abschaltbare Verbraucher (Schalter in Abschaltreihenfolge)",
           "auto_restore": "Abgeschaltete Verbraucher automatisch wieder einschalten",
           "restore_stable_seconds": "Erforderliche Dauer mit ausreichender Leistungsreserve (Sekunden)",
-          "restore_min_off_seconds": "Mindestausschaltdauer je Verbraucher (Sekunden)",
+          "restore_min_off_seconds": "Mindestpause Home Connect (Sekunden)",
           "restore_margin_watts": "Zusätzlicher Puffer für die Wiedereinschaltung (W)",
           "evcc_configured": "Optionale evcc-Wallboxsteuerung einrichten",
           "home_connect_pause_buttons": "Home-Connect-Pause-Taster (optional)",
@@ -33,7 +33,7 @@
           "load_switches": "Nur unkritische, bewusst freigegebene Schalter auswählen. Die Reihenfolge bestimmt, welcher Verbraucher zuerst abgeschaltet wird.",
           "auto_restore": "Nur Verbraucher, die V15 in diesem Lauf selbst abgeschaltet hat, dürfen nach ausreichender Leistungsreserve automatisch wieder eingeschaltet werden. Die aktive Laststeuerung muss dafür separat eingeschaltet sein.",
           "restore_stable_seconds": "Die verfügbare Reserve muss so lange ohne Unterbrechung ausreichen, bevor V15 einen Verbraucher wieder einschalten darf.",
-          "restore_min_off_seconds": "Ein von V15 abgeschalteter Verbraucher bleibt mindestens diese Zeit ausgeschaltet, auch wenn das Budget früher wieder ausreichen würde.",
+          "restore_min_off_seconds": "Ein von V15 pausiertes Home-Connect-Gerät bleibt mindestens so lange pausiert.\nAbwerfbare Verbraucher haben seit 3b eine eigene Mindest-Ausschaltzeit (im Verbraucher unter „Zeiten und Grenzen“).",
           "restore_margin_watts": "Zusätzlicher Puffer in Watt, der beim Wiedereinschalten neben der geschätzten Geräteleistung frei sein muss.",
           "evcc_configured": "Aktiviert eine zusätzliche Konfigurationsseite. Die Wallbox wird erst gesteuert, wenn Du anschließend den separaten Schalter „V15 evcc-Ladestromregelung“ ausdrücklich einschaltest. Bestehende evcc-Automationen zur Strombegrenzung müssen vorher deaktiviert werden.",
           "home_connect_pause_buttons": "Nur geeignete unkritische Programme mit PauseProgram auswählen. Die Rückschaltung benötigt ResumeProgram und bestätigten Betriebszustand. Cloud-bedingte Verzögerungen möglich.",
@@ -179,7 +179,7 @@
           "stale_seconds": "Maximales Alter eines Messwerts (Sekunden)",
           "auto_restore": "Abgeschaltete Verbraucher automatisch wieder einschalten",
           "restore_stable_seconds": "Erforderliche Dauer mit ausreichender Leistungsreserve (Sekunden)",
-          "restore_min_off_seconds": "Mindestausschaltdauer je Verbraucher (Sekunden)",
+          "restore_min_off_seconds": "Mindestpause Home Connect (Sekunden)",
           "restore_margin_watts": "Zusätzlicher Puffer für die Wiedereinschaltung (W)",
           "evcc_configured": "Optionale evcc-Wallboxsteuerung einrichten",
           "home_connect_pause_buttons": "Home-Connect-Pause-Taster (optional)",
@@ -198,7 +198,7 @@
           "stale_seconds": "Ältere Messwerte gelten als ungültig. Bei ungültigen Messwerten darf V15 keine Schalter betätigen.",
           "auto_restore": "Nur Verbraucher, die V15 in diesem Lauf selbst abgeschaltet hat, dürfen nach ausreichender Leistungsreserve automatisch wieder eingeschaltet werden. Die aktive Laststeuerung muss dafür separat eingeschaltet sein.",
           "restore_stable_seconds": "Die verfügbare Reserve muss so lange ohne Unterbrechung ausreichen, bevor V15 einen Verbraucher wieder einschalten darf.",
-          "restore_min_off_seconds": "Ein von V15 abgeschalteter Verbraucher bleibt mindestens diese Zeit ausgeschaltet, auch wenn das Budget früher wieder ausreichen würde.",
+          "restore_min_off_seconds": "Ein von V15 pausiertes Home-Connect-Gerät bleibt mindestens so lange pausiert.\nAbwerfbare Verbraucher haben seit 3b eine eigene Mindest-Ausschaltzeit (im Verbraucher unter „Zeiten und Grenzen“).",
           "restore_margin_watts": "Zusätzlicher Puffer in Watt, der beim Wiedereinschalten neben der geschätzten Geräteleistung frei sein muss.",
           "evcc_configured": "Aktiviert eine zusätzliche Konfigurationsseite. Die Wallbox wird erst gesteuert, wenn Du anschließend den separaten Schalter „V15 evcc-Ladestromregelung“ ausdrücklich einschaltest. Bestehende evcc-Automationen zur Strombegrenzung müssen vorher deaktiviert werden.",
           "home_connect_pause_buttons": "Nur geeignete unkritische Programme mit PauseProgram auswählen. Die Rückschaltung benötigt ResumeProgram und bestätigten Betriebszustand. Cloud-bedingte Verzögerungen möglich.",
@@ -414,7 +414,7 @@
           "sections": {
             "times": {
               "name": "Zeiten und Grenzen",
-              "description": "Zusätzlich zu den allgemeinen Einstellungen; es gilt jeweils der strengere Wert. Leer = keine Grenze.",
+              "description": "Leer = keine Grenze; Ausnahme Mindest-Ausschaltzeit: leer = 5 Minuten.",
               "data": {
                 "min_off_minutes": "Mindest-Ausschaltzeit (min)",
                 "min_on_minutes": "Mindest-Einschaltzeit (min)",
@@ -423,7 +423,7 @@
                 "daily_quota_hours": "Tageskontingent (h)"
               },
               "data_description": {
-                "min_off_minutes": "So lange bleibt der Verbraucher nach dem Abwerfen mindestens aus (Geräteschutz, z. B. Ruhezeit Verdichter).",
+                "min_off_minutes": "So lange bleibt der Verbraucher nach dem Abwerfen mindestens aus (Geräteschutz, z. B. Ruhezeit Verdichter).\nLeer = 5 Minuten, 0 = keine.",
                 "min_on_minutes": "So lange bleibt der Verbraucher nach dem Wiedereinschalten mindestens ein, bevor er erneut abgeworfen werden darf.",
                 "max_off_minutes": "Je Abwurf. Danach wird der Verbraucher wieder eingeschaltet und steht bis zum Ende der Mindest-Einschaltzeit nicht mehr zum Abwerfen zur Verfügung.\nBei Rückfallebene am Gerät auch die harte Obergrenze im Gerät.",
                 "max_requests_per_day": "Wie oft der Verbraucher pro Kalendertag abgeworfen werden darf. Leer oder 0 = keine Obergrenze.",
@@ -476,7 +476,7 @@
           "sections": {
             "times": {
               "name": "Zeiten und Grenzen",
-              "description": "Zusätzlich zu den allgemeinen Einstellungen; es gilt jeweils der strengere Wert. Leer = keine Grenze.",
+              "description": "Leer = keine Grenze; Ausnahme Mindest-Ausschaltzeit: leer = 5 Minuten.",
               "data": {
                 "min_off_minutes": "Mindest-Ausschaltzeit (min)",
                 "min_on_minutes": "Mindest-Einschaltzeit (min)",
@@ -485,7 +485,7 @@
                 "daily_quota_hours": "Tageskontingent (h)"
               },
               "data_description": {
-                "min_off_minutes": "So lange bleibt der Verbraucher nach dem Abwerfen mindestens aus (Geräteschutz, z. B. Ruhezeit Verdichter).",
+                "min_off_minutes": "So lange bleibt der Verbraucher nach dem Abwerfen mindestens aus (Geräteschutz, z. B. Ruhezeit Verdichter).\nLeer = 5 Minuten, 0 = keine.",
                 "min_on_minutes": "So lange bleibt der Verbraucher nach dem Wiedereinschalten mindestens ein, bevor er erneut abgeworfen werden darf.",
                 "max_off_minutes": "Je Abwurf. Danach wird der Verbraucher wieder eingeschaltet und steht bis zum Ende der Mindest-Einschaltzeit nicht mehr zum Abwerfen zur Verfügung.\nBei Rückfallebene am Gerät auch die harte Obergrenze im Gerät.",
                 "max_requests_per_day": "Wie oft der Verbraucher pro Kalendertag abgeworfen werden darf. Leer oder 0 = keine Obergrenze.",

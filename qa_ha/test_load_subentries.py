@@ -88,7 +88,7 @@ def loads_of(entry):
 
 async def test_migration_keeps_order_watts_and_sensors(hass: HomeAssistant):
     entry = await setup_legacy(hass)
-    assert entry.minor_version == 2
+    assert entry.minor_version == 3
     subs = loads_of(entry)
     assert [s.data["switch_entity"] for s in subs] == SW
     assert [s.data["priority"] for s in subs] == [1, 2, 3, 4, 5]
@@ -123,7 +123,7 @@ async def test_migration_runs_once_and_survives_reload(hass: HomeAssistant):
 
 async def test_migration_without_loads(hass: HomeAssistant):
     entry = await setup_legacy(hass, data={**BASE, CONF_LOADS: []}, options={})
-    assert entry.minor_version == 2
+    assert entry.minor_version == 3
     assert not entry.subentries
     assert hass.data[DOMAIN][entry.entry_id].load_entities == []
 
@@ -192,12 +192,13 @@ async def test_edit_load_form(hass: HomeAssistant):
         context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
     assert result["type"] is FlowResultType.FORM
     # Keeping its own switch and sensor is no conflict; clearing the sensor removes it.
-    result = await submit(hass, result, {"switch_entity": SW[2], "priority": 3, "shed_watts": 333})
+    result = await submit(hass, result, {"switch_entity": SW[2], "priority": 3, "shed_watts": 333,
+                                         "fallback": {"non_critical": True}})
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
     assert entry.subentries[sub.subentry_id].data == {
-        "switch_entity": SW[2], "priority": 3, "shed_watts": 333}
+        "switch_entity": SW[2], "priority": 3, "shed_watts": 333, "non_critical": True}
     monitor = hass.data[DOMAIN][entry.entry_id]
     assert SW[2] not in monitor.load_power_sensors
     assert monitor.load_entities == SW
@@ -238,7 +239,7 @@ async def test_new_setup_creates_load_subentries(hass: HomeAssistant):
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     entry = result["result"]
-    assert entry.minor_version == 2
+    assert entry.minor_version == 3
     assert CONF_LOADS not in entry.data and CONF_RESTORE_POWERS not in entry.data
     subs = loads_of(entry)
     assert [(s.data["switch_entity"], s.data["priority"], s.data["shed_watts"])
@@ -273,7 +274,8 @@ async def test_rename_in_ha_keeps_name_and_rebuilds_prefix(hass: HomeAssistant):
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, "load"),
         context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
-    result = await submit(hass, result, {"switch_entity": SW[1], "priority": 7, "shed_watts": 90})
+    result = await submit(hass, result, {"switch_entity": SW[1], "priority": 7, "shed_watts": 90,
+                                         "fallback": {"non_critical": True}})
     await hass.async_block_till_done()
     assert entry.subentries[sub.subentry_id].title == "7 · Fridge · 90 W"
 
@@ -377,8 +379,8 @@ async def test_deferrable_load(hass: HomeAssistant):
     monitor = hass.data[DOMAIN][entry.entry_id]
     details = monitor.config["load_details"]["switch.ps"]
     assert details["load_type"] == "deferrable" and details["max_deficit_wh"] == 250
-    # Legacy loads carry no details: the coordinator sees 3a behaviour.
-    assert all(s not in monitor.config["load_details"] for s in SW)
+    # Migrated loads carry only the former general minimum off time (180 s).
+    assert all(monitor.config["load_details"][s] == {"min_off_minutes": 3} for s in SW)
 
 
 async def test_simple_load_times(hass: HomeAssistant):
@@ -442,29 +444,57 @@ async def test_switching_type_back_to_simple_drops_account(hass: HomeAssistant):
     assert "load_type" not in data and "max_deficit_wh" not in data
 
 
-async def test_edit_keeps_values_and_legacy_needs_no_confirmation(hass: HomeAssistant):
+async def test_edit_migrated_load(hass: HomeAssistant):
     entry = await setup_legacy(hass)
     sub = loads_of(entry)[0]
-
-    async def edit():
-        return await hass.config_entries.subentries.async_init(
-            (entry.entry_id, "load"),
-            context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
-
-    values = {"switch_entity": SW[0], "priority": 1, "power_sensor": PW[0],
-              "shed_watts": 100, "times": {"max_off_minutes": 40}}
-    result = await edit()
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "load"),
+        context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
     # One page: first-page fields and details together.
     assert {"switch_entity", "load_type", "shed_watts", "times", "fallback"} <= _keys(result)
     assert _field(result, "shed_from_measurement").default() is False
     assert _field(result, "shed_watts").description == {"suggested_value": 100.0}
-    # Pre-3b load: adding times needs no non-critical confirmation.
-    result = await submit(hass, result, values)
-    assert result["reason"] == "reconfigure_successful"
-    await hass.async_block_till_done()
-    assert entry.subentries[sub.subentry_id].data["max_off_minutes"] == 40
-    # Now it has 3b settings: values are shown again and confirmation is required.
-    result = await edit()
-    assert _field(result, "max_off_minutes", "times").description == {"suggested_value": 40}
+    assert _field(result, "min_off_minutes", "times").description == {"suggested_value": 3}
+    values = {"switch_entity": SW[0], "priority": 1, "power_sensor": PW[0],
+              "shed_watts": 100, "times": {"min_off_minutes": 3, "max_off_minutes": 40}}
+    # Migrated loads carry a 3b value: decide once (fallback or non-critical).
     result = await submit(hass, result, values)
     assert result["errors"]["base"] == "non_critical_required"
+    result = await submit(hass, result, {**values, "fallback": {"non_critical": True}})
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    data = entry.subentries[sub.subentry_id].data
+    assert data["max_off_minutes"] == 40 and data["min_off_minutes"] == 3
+
+
+async def test_per_load_min_off_used_by_coordinator(hass: HomeAssistant):
+    entry = await setup_legacy(hass)
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    assert monitor._min_off_s(SW[0]) == 180  # migrated from the general 180 s
+    assert monitor._min_off_s("switch.unknown") == 300  # default 5 min
+
+
+async def test_migration_1_2_to_1_3_moves_min_off_into_loads(hass: HomeAssistant):
+    """A 3a entry (1.2): the general minimum off time goes into every load
+    without its own value; the general value stays for Home Connect."""
+    set_states(hass)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="V15 Lab", unique_id="v15_main", version=1, minor_version=2,
+        data=BASE, options={**BASE, CONF_RESTORE: True, CONF_RESTORE_MIN_OFF: 240},
+        subentries_data=[
+            {"subentry_type": "load", "unique_id": SW[0], "title": "1 · A",
+             "data": {"switch_entity": SW[0], "priority": 1, "shed_watts": 100}},
+            {"subentry_type": "load", "unique_id": SW[1], "title": "2 · B",
+             "data": {"switch_entity": SW[1], "priority": 2, "min_off_minutes": 10}},
+        ])
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.minor_version == 3
+    subs = loads_of(entry)
+    assert subs[0].data == {"switch_entity": SW[0], "priority": 1, "shed_watts": 100,
+                            "min_off_minutes": 4}
+    assert subs[1].data["min_off_minutes"] == 10  # own value kept
+    assert entry.options[CONF_RESTORE_MIN_OFF] == 240  # Home Connect minimum pause
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    assert monitor._min_off_s(SW[0]) == 240

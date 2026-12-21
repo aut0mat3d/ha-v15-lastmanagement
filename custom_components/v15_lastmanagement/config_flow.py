@@ -44,7 +44,7 @@ from .loads import (
     CONF_RESTORE_MEASURED, CONF_MIN_OFF_MIN, CONF_MIN_ON_MIN, CONF_MAX_OFF_MIN, CONF_MAX_REQUESTS,
     CONF_QUOTA_H, CONF_MAX_DEFICIT_WH, CONF_QUOTA_WH, CONF_LOSS_PCT, DEFAULT_LOSS_PCT,
     CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL, SECTION_TIMES, SECTION_ACCOUNT, SECTION_FALLBACK,
-    SECTIONS, DETAIL_KEYS, FALLBACK_NONE, DEFERRABLE_MARK, fallback_capability, flatten_sections,
+    SECTIONS, DETAIL_KEYS, FALLBACK_NONE, DEFERRABLE_MARK, DEFAULT_MIN_OFF_MIN, fallback_capability, flatten_sections,
     section_values, detail_error, needs_non_critical,
 )
 
@@ -86,13 +86,15 @@ def schema(values=None, hass=None, include_loads=True):
                          default=values.get(CONF_LOAD_MIN_W, DEFAULT_LOAD_MIN_W)):
                 vol.All(vol.Coerce(float), vol.Range(min=0, max=5000))}),
         vol.Optional(CONF_HC_PAUSE, default=values.get(CONF_HC_PAUSE, [])): hc,
+        # Since 3b only the minimum pause of Home Connect appliances; shed
+        # loads have their own minimum off time.
+        vol.Required(CONF_RESTORE_MIN_OFF,
+                     default=values.get(CONF_RESTORE_MIN_OFF, DEFAULT_RESTORE_MIN_OFF)):
+            vol.All(vol.Coerce(int), vol.Range(min=60, max=7200)),
         vol.Required(CONF_RESTORE, default=values.get(CONF_RESTORE, DEFAULT_RESTORE)): bool,
         vol.Required(CONF_RESTORE_STABLE,
                      default=values.get(CONF_RESTORE_STABLE, DEFAULT_RESTORE_STABLE)):
             vol.All(vol.Coerce(int), vol.Range(min=30, max=1800)),
-        vol.Required(CONF_RESTORE_MIN_OFF,
-                     default=values.get(CONF_RESTORE_MIN_OFF, DEFAULT_RESTORE_MIN_OFF)):
-            vol.All(vol.Coerce(int), vol.Range(min=60, max=7200)),
         vol.Required(CONF_RESTORE_MARGIN,
                      default=values.get(CONF_RESTORE_MARGIN, DEFAULT_RESTORE_MARGIN)):
             vol.All(vol.Coerce(float), vol.Range(min=0, max=5000)),
@@ -356,14 +358,14 @@ def load_subentries(hass, pending):
     return [
         {"subentry_type": SUBENTRY_LOAD, "data": load, "unique_id": load[CONF_SWITCH],
          "title": load_title(switch_title(hass, load[CONF_SWITCH]), load)}
-        for load in legacy_loads(pending)
+        for load in legacy_loads(pending, with_min_off=False)
     ]
 
 
 class V15ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
     # 1.2: shed loads are config subentries (migrated from load_switches).
-    MINOR_VERSION = 2
+    MINOR_VERSION = 3
 
     @classmethod
     @callback
@@ -702,7 +704,9 @@ def load_details_schema(values, *, new, deferrable, capability):
             _box(10, 25000, 1, "W"),
         vol.Optional(CONF_RESTORE_MEASURED, default=flag(CONF_RESTORE_MEASURED)): BooleanSelector(),
         vol.Optional(SECTION_TIMES): section(vol.Schema({
-            vol.Optional(CONF_MIN_OFF_MIN, description=suggested(CONF_MIN_OFF_MIN, times)):
+            vol.Optional(CONF_MIN_OFF_MIN, description=(
+                    {"suggested_value": DEFAULT_MIN_OFF_MIN} if new and CONF_MIN_OFF_MIN not in times
+                    else suggested(CONF_MIN_OFF_MIN, times))):
                 _box(0, 1440, 1, "min"),
             vol.Optional(CONF_MIN_ON_MIN, description=suggested(CONF_MIN_ON_MIN, times)):
                 _box(0, 1440, 1, "min"),

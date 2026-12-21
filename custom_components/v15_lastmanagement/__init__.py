@@ -4,10 +4,13 @@ import logging
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import Platform
 from homeassistant.loader import async_get_integration
-from .const import DOMAIN
+from .const import DOMAIN, CONF_RESTORE_MIN_OFF, DEFAULT_RESTORE_MIN_OFF
 from .coordinator import V15Monitor
 from .config_flow import switch_title
-from .loads import SUBENTRY_LOAD, CONF_SWITCH, migrate_legacy, base_name, load_title
+from .loads import (
+    SUBENTRY_LOAD, CONF_SWITCH, CONF_MIN_OFF_MIN, migrate_legacy, migrated_min_off_minutes,
+    base_name, load_title,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -42,7 +45,9 @@ async def async_setup_entry(hass, entry):
 
 
 async def async_migrate_entry(hass, entry):
-    """1.1 -> 1.2: one config subentry per shed load, settings unchanged."""
+    """1.1 -> 1.2: one config subentry per shed load, settings unchanged.
+    1.2 -> 1.3: the general minimum off time becomes each load's own value
+    (same behaviour); the general value remains for Home Connect only."""
     if entry.version > 1:
         return False  # Downgrade from a future major version.
     if entry.version == 1 and entry.minor_version < 2:
@@ -60,6 +65,19 @@ async def async_migrate_entry(hass, entry):
         hass.config_entries.async_update_entry(
             entry, data=data, options=options, minor_version=2)
         _LOGGER.info("V15: migrated %d shed loads to config subentries", len(loads))
+    if entry.version == 1 and entry.minor_version < 3:
+        seconds = {**entry.data, **entry.options}.get(CONF_RESTORE_MIN_OFF, DEFAULT_RESTORE_MIN_OFF)
+        minutes = migrated_min_off_minutes(seconds)
+        count = 0
+        for sub in list(entry.subentries.values()):
+            if sub.subentry_type != SUBENTRY_LOAD or CONF_MIN_OFF_MIN in sub.data:
+                continue
+            hass.config_entries.async_update_subentry(
+                entry, sub, data={**sub.data, CONF_MIN_OFF_MIN: minutes})
+            count += 1
+        hass.config_entries.async_update_entry(entry, minor_version=3)
+        _LOGGER.info("V15: minimum off time %s s moved to %d loads (%d min each)",
+                     seconds, count, minutes)
     return True
 
 

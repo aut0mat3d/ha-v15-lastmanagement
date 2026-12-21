@@ -9,7 +9,10 @@ loads lived in ``load_switches``/``restore_load_watts``/``load_power_sensors``.
 import math
 import re
 
-from .const import CONF_LOADS, CONF_RESTORE_POWERS, CONF_LOAD_POWER_SENSORS
+from .const import (
+    CONF_LOADS, CONF_RESTORE_POWERS, CONF_LOAD_POWER_SENSORS, CONF_RESTORE_MIN_OFF,
+    DEFAULT_RESTORE_MIN_OFF,
+)
 
 SUBENTRY_LOAD = "load"
 CONF_SWITCH = "switch_entity"
@@ -35,6 +38,7 @@ CONF_MAX_DEFICIT_WH = "max_deficit_wh"
 CONF_QUOTA_WH = "daily_quota_wh"
 CONF_LOSS_PCT = "charge_loss_percent"
 DEFAULT_LOSS_PCT = 25
+DEFAULT_MIN_OFF_MIN = 5  # minimum off time of a load without its own value
 CONF_DEVICE_FALLBACK = "device_fallback"
 CONF_NON_CRITICAL = "non_critical"
 
@@ -63,6 +67,30 @@ SENSOR_MARK = "📈"
 
 LEGACY_KEYS = (CONF_LOADS, CONF_RESTORE_POWERS, CONF_LOAD_POWER_SENSORS)
 CONF_LOAD_DETAILS = "load_details"  # flat key for the coordinator: switch -> details
+
+
+def migrated_min_off_minutes(seconds):
+    """Former general minimum off time (s) as per-load minutes, rounded up
+    (the cautious direction), at least 1 minute."""
+    try:
+        seconds = float(seconds)
+    except (TypeError, ValueError, OverflowError):
+        return DEFAULT_MIN_OFF_MIN
+    if not math.isfinite(seconds) or seconds <= 0:
+        return DEFAULT_MIN_OFF_MIN
+    return max(1, math.ceil(seconds / 60))
+
+
+def min_off_seconds(details):
+    """Minimum off time of one load in seconds (empty = default)."""
+    value = (details or {}).get(CONF_MIN_OFF_MIN)
+    try:
+        minutes = float(value)
+    except (TypeError, ValueError, OverflowError):
+        minutes = DEFAULT_MIN_OFF_MIN
+    if not math.isfinite(minutes) or minutes < 0:
+        minutes = DEFAULT_MIN_OFF_MIN
+    return int(minutes * 60)
 
 
 def fallback_capability(platform, shelly_gen=None):
@@ -150,15 +178,23 @@ def _valid_watts(value):
     return watts if math.isfinite(watts) and 10 <= watts <= 25000 else None
 
 
-def legacy_loads(config):
-    """Load dicts in priority order from a flat (data + options) config."""
+def legacy_loads(config, with_min_off=True):
+    """Load dicts in priority order from a flat (data + options) config.
+
+    Existing entries carry the former general minimum off time into each
+    load; a new setup leaves it empty (default).
+    """
     switches = list(dict.fromkeys(
         s for s in (config.get(CONF_LOADS) or []) if isinstance(s, str)))
     powers = config.get(CONF_RESTORE_POWERS) or {}
     sensors = config.get(CONF_LOAD_POWER_SENSORS) or {}
+    # The former general minimum off time becomes each load's own value.
+    min_off = migrated_min_off_minutes(config.get(CONF_RESTORE_MIN_OFF, DEFAULT_RESTORE_MIN_OFF))
     result = []
     for index, switch in enumerate(switches, start=1):
         load = {CONF_SWITCH: switch, CONF_PRIORITY: index}
+        if with_min_off:
+            load[CONF_MIN_OFF_MIN] = min_off
         watts = _valid_watts(powers.get(switch))
         if watts is not None:
             load[CONF_SHED_W] = watts

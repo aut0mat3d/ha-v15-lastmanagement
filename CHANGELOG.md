@@ -1,3 +1,38 @@
+## Unreleased – 3b: Lastarten, Zeiten und Energiekonto je Verbraucher / Load types, times and energy account per load
+
+Work in progress on branch `feature/3b-load-types`.
+
+- **Verbraucher-Maske:** Anlegen in zwei Seiten (Schalter/Lastart, danach Leistungen, Zeiten, Rückfallebene), Bearbeiten auf einer Seite. Es erscheinen nur Felder, die zur Lastart und zum Gerät passen.
+  Alle neuen Angaben sind optional.
+- **Load form:** adding takes two pages (switch/load type, then power, times, fallback), editing one page. Only fields that fit the load type and the device are shown.
+  All new settings are optional.
+
+### Mindest-Ausschaltzeit je Verbraucher (Migration 1.2 → 1.3) / Minimum off time per load
+
+**Was sich ändert:** Die bisher allgemeine „Mindestausschaltdauer je Verbraucher“ wird bei der Aktualisierung automatisch in jeden bestehenden Verbraucher übernommen (Sekunden → Minuten, aufgerundet; 180 s → 3 min).
+Der allgemeine Wert bleibt erhalten und heißt jetzt „Mindestpause Home Connect“.
+
+**Warum:**
+- Die Mindest-Ausschaltzeit ist eine Eigenschaft des Geräts: Ein Kühlgerät braucht eine Ruhezeit für den Verdichter, eine Powerstation kaum. Mit 3b lässt sie sich je Verbraucher einstellen.
+- Ein allgemeiner Wert daneben wäre eine Doppelung und würde die Frage aufwerfen, welcher von beiden gilt. Deshalb gibt es für Schalter-Verbraucher nur noch den Wert im Verbraucher.
+- **Am Verhalten ändert sich nichts:** Jeder bestehende Verbraucher bekommt genau den Wert, der bisher allgemein galt.
+- Home-Connect-Geräte sind (noch) keine eigenen Verbraucher-Einträge. Für sie gilt der allgemeine Wert deshalb unverändert weiter, nur unter einem eindeutigen Namen.
+
+**Neue Verbraucher:** leer = 5 Minuten (Vorschlag, eine übliche Ruhezeit für Verdichter), 0 = keine.
+**Zurück:** Eine ältere Version liest weiterhin den allgemeinen Wert, der erhalten bleibt. Wie bei jeder Aktualisierung empfiehlt sich vorher eine Sicherung.
+
+**What changes:** On update, the former general "minimum off time per load" is copied into every existing load (seconds → minutes, rounded up; 180 s → 3 min).
+The general value is kept and is now called "Minimum pause Home Connect".
+
+**Why:**
+- The minimum off time is a property of the device: a fridge needs a compressor rest, a power station hardly any. With 3b it can be set per load.
+- A general value next to it would duplicate it and raise the question which one applies. Switch loads therefore only use their own value.
+- **Behaviour does not change:** every existing load gets exactly the value that applied before.
+- Home Connect appliances are not load entries (yet), so the general value keeps applying to them unchanged, under a clear name.
+
+**New loads:** empty = 5 minutes (a proposal, a common compressor rest), 0 = none.
+**Going back:** an older version still reads the general value, which is kept. As with every update, a backup beforehand is recommended.
+
 ## Unreleased – Verbraucher als Untereinträge / Loads as config subentries
 
 - Each shed load is a separate config subentry ("Load") with switch, priority (1 = shed first), optional power sensor and power when shedding. Existing entries are migrated automatically (1.1 → 1.2): list order becomes priority 1…n, restoration watts and power sensors move into the loads, options take precedence over data as before, all other settings are kept. Control logic unchanged.

@@ -17,15 +17,15 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_GRID, CONF_LIMIT, CONF_RESERVE, CONF_REVERSED, CONF_LOADS,
     CONF_STALE, DEFAULT_STALE, CONF_RESTORE, CONF_RESTORE_POWERS,
-    CONF_RESTORE_STABLE, CONF_RESTORE_MIN_OFF, CONF_RESTORE_MARGIN,
-    DEFAULT_RESTORE, DEFAULT_RESTORE_STABLE, DEFAULT_RESTORE_MIN_OFF,
+    CONF_RESTORE_STABLE, CONF_RESTORE_MARGIN,
+    DEFAULT_RESTORE, DEFAULT_RESTORE_STABLE,
     DEFAULT_RESTORE_MARGIN,
     CONF_DYNAMIC_LOADS, CONF_LOAD_POWER_SENSORS, CONF_LOAD_MIN_W, DEFAULT_LOAD_MIN_W,
 )
 from .math_v15 import quarter_start, calculate, completed_quarter, required_reduction
 from .restore_logic import power_headroom_ok, periods_satisfied
 from .load_power_logic import choose_switch, shedding_capacity
-from .loads import load_settings
+from .loads import load_settings, min_off_seconds, CONF_LOAD_DETAILS
 from .evcc_control import V15EvccController
 from .home_connect_support import V15HomeConnectController
 from .pv_start import V15PvStartController
@@ -269,6 +269,10 @@ class V15Monitor:
                 self.last_action = f"Wiedereinschaltung nicht bestätigt: {entity_id}"
                 _LOGGER.warning("V15 did not confirm switch ON: %s", entity_id)
 
+    def _min_off_s(self, entity_id):
+        """Per-load minimum off time (3b); the general value is Home Connect only."""
+        return min_off_seconds((self.config.get(CONF_LOAD_DETAILS) or {}).get(entity_id))
+
     def _restore_power(self, entity_id):
         try:
             power = float(self.config.get(CONF_RESTORE_POWERS, {}).get(entity_id, 0))
@@ -371,7 +375,7 @@ class V15Monitor:
                 self.restore_candidate = restore_candidate
                 self.restore_since = now
             off_at = self.managed_off[restore_candidate]
-            min_off_s = int(self.config.get(CONF_RESTORE_MIN_OFF, DEFAULT_RESTORE_MIN_OFF))
+            min_off_s = self._min_off_s(restore_candidate)
             stable_s = int(self.config.get(CONF_RESTORE_STABLE, DEFAULT_RESTORE_STABLE))
             restore_ready = periods_satisfied(
                 now, off_at, self.restore_since, min_off_s, stable_s
@@ -519,7 +523,7 @@ class V15Monitor:
                 return
             if not periods_satisfied(
                 now, self.managed_off[entity_id], self.restore_since,
-                int(self.config.get(CONF_RESTORE_MIN_OFF, DEFAULT_RESTORE_MIN_OFF)),
+                self._min_off_s(entity_id),
                 int(self.config.get(CONF_RESTORE_STABLE, DEFAULT_RESTORE_STABLE))
             ):
                 return
