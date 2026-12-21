@@ -420,7 +420,7 @@ async def test_device_fallback_on_tasmota(hass: HomeAssistant):
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, "load"),
         context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
-    assert _field(result, "device_fallback", "fallback").default() is True
+    assert _field(result, "device_fallback", "fallback").default() is True  # stored True
     result = await submit(hass, result, {
         "switch_entity": tas.entity_id, "priority": 6, "shed_watts": 50,
         "fallback": {"device_fallback": False, "non_critical": True}})
@@ -469,8 +469,8 @@ async def test_edit_migrated_load(hass: HomeAssistant):
         context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
     # One page: first-page fields and details together.
     assert {"switch_entity", "load_type", "shed_watts", "times", "fallback"} <= _keys(result)
-    # Checked by default, also for existing loads (takes effect only once saved).
-    assert _field(result, "shed_from_measurement").default() is True
+    # The form shows what applies: not stored = off for an existing load.
+    assert _field(result, "shed_from_measurement").default() is False
     assert _field(result, "restore_from_measurement").default() is False
     assert _field(result, "shed_watts").description == {"suggested_value": 100.0}
     assert _field(result, "min_off_minutes", "times").description == {"suggested_value": 3}

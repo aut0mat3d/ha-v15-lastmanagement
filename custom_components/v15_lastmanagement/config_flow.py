@@ -699,8 +699,8 @@ def load_details_schema(values, *, new, deferrable, capability):
     fields = {
         vol.Optional(CONF_SHED_W, description=suggested(CONF_SHED_W)):
             _box(10, 25000, 1, "W"),
-        # Checked unless the user unchecked it (stored as False).
-        vol.Optional(CONF_SHED_MEASURED, default=flag(CONF_SHED_MEASURED, True)): BooleanSelector(),
+        # The form shows what applies: new loads checked, existing loads as stored.
+        vol.Optional(CONF_SHED_MEASURED, default=flag(CONF_SHED_MEASURED, new)): BooleanSelector(),
         vol.Optional(CONF_RESTORE_W, description=suggested(CONF_RESTORE_W)):
             _box(10, 25000, 1, "W"),
         vol.Optional(CONF_RESTORE_MEASURED, default=flag(CONF_RESTORE_MEASURED, new)): BooleanSelector(),
@@ -730,9 +730,9 @@ def load_details_schema(values, *, new, deferrable, capability):
         }), {"collapsed": False})
     guard = {}
     if capability != FALLBACK_NONE:
-        # Checked unless the user unchecked it (stored as False).
+        # New loads checked, existing loads as stored (absent = off).
         guard[vol.Optional(CONF_DEVICE_FALLBACK,
-                           default=bool(fallback.get(CONF_DEVICE_FALLBACK, True)))] = BooleanSelector()
+                           default=bool(fallback.get(CONF_DEVICE_FALLBACK, new)))] = BooleanSelector()
     guard[vol.Optional(CONF_NON_CRITICAL,
                        default=bool(fallback.get(CONF_NON_CRITICAL)))] = BooleanSelector()
     fields[vol.Optional(SECTION_FALLBACK)] = section(vol.Schema(guard), {"collapsed": False})
