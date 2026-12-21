@@ -123,8 +123,10 @@ class TestLoadDetails3b(unittest.TestCase):
             "times": {"max_off_minutes": 40.0, "max_requests_per_day": 0},
             "energy_account": {"charge_loss_percent": 25},
             "fallback": {"device_fallback": False, "non_critical": False}})
-        # No sensor: measurement flags vanish; simple: no energy account; 0 requests = unlimited.
-        self.assertEqual(data, {"switch_entity": "switch.a", "priority": 2, "max_off_minutes": 40})
+        # No sensor: measurement flags vanish; simple: no energy account; 0 requests = unlimited;
+        # an unchecked device fallback is kept as False (the form shows it checked otherwise).
+        self.assertEqual(data, {"switch_entity": "switch.a", "priority": 2, "max_off_minutes": 40,
+                                "device_fallback": False})
         self.assertIsInstance(data["max_off_minutes"], int)
 
     def test_flatten_keeps_deferrable_account(self):

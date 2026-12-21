@@ -331,6 +331,7 @@ async def test_page_two_depends_on_type_and_device(hass: HomeAssistant):
     assert _keys(result, "fallback") == {"device_fallback", "non_critical"}
     assert result["description_placeholders"]["fallback"] == "Tasmota (RuleTimer)"
     assert _field(result, "charge_loss_percent", "energy_account").default() == 25
+    assert _field(result, "device_fallback", "fallback").default() is True
 
 
 async def test_new_load_with_sensor_defaults_to_measurement(hass: HomeAssistant):
@@ -414,6 +415,22 @@ async def test_device_fallback_on_tasmota(hass: HomeAssistant):
         "fallback": {"device_fallback": True}})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert "non_critical" not in result["data"]
+    # Unchecking is remembered (the form shows it checked otherwise).
+    sub = next(s for s in entry.subentries.values() if s.data["switch_entity"] == tas.entity_id)
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "load"),
+        context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
+    assert _field(result, "device_fallback", "fallback").default() is True
+    result = await submit(hass, result, {
+        "switch_entity": tas.entity_id, "priority": 6, "shed_watts": 50,
+        "fallback": {"device_fallback": False, "non_critical": True}})
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.subentries[sub.subentry_id].data["device_fallback"] is False
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "load"),
+        context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
+    assert _field(result, "device_fallback", "fallback").default() is False
 
 
 async def test_switching_type_back_to_simple_drops_account(hass: HomeAssistant):
@@ -452,7 +469,9 @@ async def test_edit_migrated_load(hass: HomeAssistant):
         context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
     # One page: first-page fields and details together.
     assert {"switch_entity", "load_type", "shed_watts", "times", "fallback"} <= _keys(result)
-    assert _field(result, "shed_from_measurement").default() is False
+    # Checked by default, also for existing loads (takes effect only once saved).
+    assert _field(result, "shed_from_measurement").default() is True
+    assert _field(result, "restore_from_measurement").default() is False
     assert _field(result, "shed_watts").description == {"suggested_value": 100.0}
     assert _field(result, "min_off_minutes", "times").description == {"suggested_value": 3}
     values = {"switch_entity": SW[0], "priority": 1, "power_sensor": PW[0],

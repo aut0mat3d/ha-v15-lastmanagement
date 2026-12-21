@@ -53,6 +53,8 @@ SECTIONS = {
 }
 ACCOUNT_KEYS = SECTIONS[SECTION_ACCOUNT]
 BOOL_KEYS = (CONF_SHED_MEASURED, CONF_RESTORE_MEASURED, CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL)
+# Shown checked in the form unless stored as False; absent means off at runtime.
+DEFAULT_ON_KEYS = (CONF_SHED_MEASURED, CONF_DEVICE_FALLBACK)
 DETAIL_KEYS = (CONF_LOAD_TYPE, CONF_SHED_MEASURED, CONF_RESTORE_W, CONF_RESTORE_MEASURED,
                *SECTIONS[SECTION_TIMES], *ACCOUNT_KEYS, CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL)
 
@@ -120,7 +122,8 @@ def flatten_sections(user_input):
         data.pop(CONF_SHED_MEASURED, None)
         data.pop(CONF_RESTORE_MEASURED, None)
     for key in BOOL_KEYS:
-        if data.get(key) is False:
+        # Checked-by-default fields keep an explicit False ("user unchecked it").
+        if data.get(key) is False and key not in DEFAULT_ON_KEYS:
             data.pop(key)
     if data.get(CONF_LOAD_TYPE, LOAD_SIMPLE) == LOAD_SIMPLE:
         data.pop(CONF_LOAD_TYPE, None)

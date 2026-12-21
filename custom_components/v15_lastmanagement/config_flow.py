@@ -689,9 +689,9 @@ def load_details_schema(values, *, new, deferrable, capability):
         value = source.get(key)
         return {"suggested_value": value} if value not in (None, "") else None
 
-    def flag(key):
-        # New loads: "replace by measurement" checked (takes effect only with a sensor).
-        return bool(values.get(key, new))
+    def flag(key, default):
+        # "Replace by measurement" takes effect only with a sensor.
+        return bool(values.get(key, default))
 
     times = values.get(SECTION_TIMES) or {}
     account = values.get(SECTION_ACCOUNT) or {}
@@ -699,10 +699,11 @@ def load_details_schema(values, *, new, deferrable, capability):
     fields = {
         vol.Optional(CONF_SHED_W, description=suggested(CONF_SHED_W)):
             _box(10, 25000, 1, "W"),
-        vol.Optional(CONF_SHED_MEASURED, default=flag(CONF_SHED_MEASURED)): BooleanSelector(),
+        # Checked unless the user unchecked it (stored as False).
+        vol.Optional(CONF_SHED_MEASURED, default=flag(CONF_SHED_MEASURED, True)): BooleanSelector(),
         vol.Optional(CONF_RESTORE_W, description=suggested(CONF_RESTORE_W)):
             _box(10, 25000, 1, "W"),
-        vol.Optional(CONF_RESTORE_MEASURED, default=flag(CONF_RESTORE_MEASURED)): BooleanSelector(),
+        vol.Optional(CONF_RESTORE_MEASURED, default=flag(CONF_RESTORE_MEASURED, new)): BooleanSelector(),
         vol.Optional(SECTION_TIMES): section(vol.Schema({
             vol.Optional(CONF_MIN_OFF_MIN, description=(
                     {"suggested_value": DEFAULT_MIN_OFF_MIN} if new and CONF_MIN_OFF_MIN not in times
@@ -729,8 +730,9 @@ def load_details_schema(values, *, new, deferrable, capability):
         }), {"collapsed": False})
     guard = {}
     if capability != FALLBACK_NONE:
+        # Checked unless the user unchecked it (stored as False).
         guard[vol.Optional(CONF_DEVICE_FALLBACK,
-                           default=bool(fallback.get(CONF_DEVICE_FALLBACK)))] = BooleanSelector()
+                           default=bool(fallback.get(CONF_DEVICE_FALLBACK, True)))] = BooleanSelector()
     guard[vol.Optional(CONF_NON_CRITICAL,
                        default=bool(fallback.get(CONF_NON_CRITICAL)))] = BooleanSelector()
     fields[vol.Optional(SECTION_FALLBACK)] = section(vol.Schema(guard), {"collapsed": False})
