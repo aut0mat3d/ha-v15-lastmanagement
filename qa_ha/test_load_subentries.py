@@ -593,3 +593,110 @@ async def test_learning_is_saved_when_ha_stops(hass: HomeAssistant, hass_storage
     key = f"v15_lastmanagement.{entry.entry_id}.learning"
     assert 123.0 in hass_storage[key]["data"][SW[0]]["samples"]
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def lab_switch_services(hass):
+    """Virtual switches: turn_on/turn_off set the state and the power reading."""
+    async def handle(call):
+        entities = call.data["entity_id"]
+        for entity in [entities] if isinstance(entities, str) else entities:
+            on = call.service == "turn_on"
+            hass.states.async_set(entity, "on" if on else "off")
+            if entity in SW:
+                hass.states.async_set(PW[SW.index(entity)], "50" if on else "0",
+                                      {"unit_of_measurement": "W"})
+    hass.services.async_register("switch", "turn_on", handle)
+    hass.services.async_register("switch", "turn_off", handle)
+
+
+async def drive(hass, freezer, start, seconds, grid="9000", step=5):
+    from datetime import timedelta
+    for second in range(0, seconds, step):
+        freezer.move_to(start + timedelta(seconds=second))
+        hass.states.async_set(GRID, grid, {"unit_of_measurement": "W"}, force_update=True)
+        for switch, sensor in zip(SW, PW):
+            state = hass.states.get(switch).state
+            hass.states.async_set(sensor, "50" if state == "on" else "0",
+                                  {"unit_of_measurement": "W"}, force_update=True)
+        await hass.async_block_till_done()
+    return start + timedelta(seconds=seconds)
+
+
+async def test_step3_max_off_min_on_and_requests(hass: HomeAssistant, freezer):
+    """Real shedding under a lasting peak: the first load comes back after its
+    maximum off time although the budget is exhausted, then its minimum on
+    time and its requests per day keep it from being shed again."""
+    from datetime import datetime, timezone
+    start = datetime(2026, 12, 21, 21, 0, 2, tzinfo=timezone.utc)
+    freezer.move_to(start)
+    entry = await setup_legacy(hass)
+    first = loads_of(entry)[0]
+    hass.config_entries.async_update_subentry(entry, first, data={
+        **first.data, "min_off_minutes": 2, "min_on_minutes": 1, "max_off_minutes": 4,
+        "max_requests_per_day": 1})
+    await hass.async_block_till_done()
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    # After setup: the switch platform registers HA's own switch services.
+    lab_switch_services(hass)
+    await monitor.async_set_operating_mode("active")
+    t = await drive(hass, freezer, start, 90)
+    assert hass.states.get(SW[0]).state == "off"
+    assert monitor.usage[SW[0]].requests == 1
+    t = await drive(hass, freezer, t, 4 * 60 - 30)
+    assert hass.states.get(SW[0]).state == "off"  # budget exhausted, below max off
+    t = await drive(hass, freezer, t, 60)
+    assert hass.states.get(SW[0]).state == "on"
+    assert "max_off" in monitor.data["last_forced_restore"]
+    assert monitor.shed_blocks[SW[0]] == "min_on"
+    t = await drive(hass, freezer, t, 4 * 60)
+    assert hass.states.get(SW[0]).state == "on"
+    assert monitor.shed_blocks[SW[0]] == "requests"
+    overview = monitor.load_overview()[SW[0]]
+    assert overview["requests_left"] == 0 and overview["shed_block"] == "requests"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_step3_quota_hours_and_midnight(hass: HomeAssistant, freezer):
+    from datetime import datetime, timezone
+    start = datetime(2026, 12, 21, 22, 45, 2, tzinfo=timezone.utc)  # 23:45 local (Vienna)
+    freezer.move_to(start)
+    await hass.config.async_update(time_zone="Europe/Vienna")
+    entry = await setup_legacy(hass)
+    first = loads_of(entry)[0]
+    hass.config_entries.async_update_subentry(entry, first, data={
+        **first.data, "min_off_minutes": 1, "daily_quota_hours": 0.05})  # 3 minutes
+    await hass.async_block_till_done()
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    # After setup: the switch platform registers HA's own switch services.
+    lab_switch_services(hass)
+    await monitor.async_set_operating_mode("active")
+    t = await drive(hass, freezer, start, 90)
+    assert hass.states.get(SW[0]).state == "off"
+    t = await drive(hass, freezer, t, 3 * 60)
+    assert hass.states.get(SW[0]).state == "on"
+    assert "quota" in monitor.data["last_forced_restore"]
+    assert monitor.shed_blocks[SW[0]] == "quota"
+    t = await drive(hass, freezer, t, 11 * 60)  # past midnight: new day
+    assert monitor.usage[SW[0]].day == "2026-12-22"
+    assert monitor.usage[SW[0]].shed_s < 3 * 60
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_step3_requests_survive_reload(hass: HomeAssistant, freezer):
+    from datetime import datetime, timezone
+    start = datetime(2026, 12, 21, 21, 0, 2, tzinfo=timezone.utc)
+    freezer.move_to(start)
+    entry = await setup_legacy(hass)
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    lab_switch_services(hass)
+    await monitor.async_set_operating_mode("active")
+    await drive(hass, freezer, start, 90)
+    assert monitor.usage[SW[0]].requests == 1
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    assert monitor.usage[SW[0]].requests == 1
+    assert monitor.usage[SW[0]].rate_w is None  # shed loads are not kept across a reload (yet)
+    assert await hass.config_entries.async_unload(entry.entry_id)

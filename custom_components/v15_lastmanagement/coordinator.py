@@ -27,6 +27,7 @@ from .restore_logic import power_headroom_ok, periods_satisfied
 from .load_power_logic import choose_switch, shedding_capacity
 from .loads import load_settings, min_off_seconds, CONF_LOAD_DETAILS, CONF_SHED_W
 from .load_learning import LoadLearner, effective_powers
+from .load_limits import LoadUsage, shed_block, forced_restore, remaining, shed_rate, local_day
 from .load_power_logic import measured_watts
 from .evcc_control import V15EvccController
 from .home_connect_support import V15HomeConnectController
@@ -106,6 +107,13 @@ class V15Monitor:
         self.learners = {switch: LoadLearner(sensor, standby_w)
                          for switch, sensor in self.all_load_sensors.items()}
         self.learning_storage = None
+        # 3b step 3: today's usage per load (requests, off time, shed energy).
+        self.usage = {switch: LoadUsage() for switch in self.load_entities}
+        self.usage_storage = None
+        self._usage_time = None
+        self._usage_dirty = False
+        self.shed_blocks = {}
+        self.forced_status = None
         self._stop_listener = None
         self._learning_dirty = False
         self._learning_saved = None
@@ -200,9 +208,63 @@ class V15Monitor:
             return None
 
     def _sheddable_loads(self):
-        """Loads in their learning phase are neither shed nor restored."""
+        """Loads in their learning phase or blocked by their own limits
+        (minimum on time, requests, daily quota) are not shed."""
         return [s for s in self.load_entities
-                if not self.effective.get(s, {}).get("learning")]
+                if not self.effective.get(s, {}).get("learning") and not self.shed_blocks.get(s)]
+
+    def _details(self, entity_id):
+        return (self.config.get(CONF_LOAD_DETAILS) or {}).get(entity_id) or {}
+
+    def _shed_rate(self, entity_id, now):
+        """Energy rate a shed load lacks: power at switch-off, learned p95, entry (+10 %)."""
+        before = None
+        sensor = self.all_load_sensors.get(entity_id)
+        if sensor:
+            before = measured_watts(self.hass.states.get(sensor), now,
+                                    int(self.config.get(CONF_STALE, DEFAULT_STALE)))
+        learner = self.learners.get(entity_id)
+        p95 = learner.result().get("p95_w") if learner else None
+        entered = (self.config.get(CONF_RESTORE_POWERS) or {}).get(entity_id)
+        return shed_rate(self._details(entity_id), before, p95, entered)
+
+    def _account_usage(self, now):
+        """Roll the day at local midnight, count off time of shed loads and
+        find the reasons that block shedding."""
+        day = local_day(dt_util.now())  # local time
+        elapsed = 0.0
+        if self._usage_time is not None:
+            elapsed = max(0.0, min(60.0, (now - self._usage_time).total_seconds()))
+        self._usage_time = now
+        blocks = {}
+        for switch in self.load_entities:
+            usage = self.usage.setdefault(switch, LoadUsage())
+            if usage.roll(day):
+                self._usage_dirty = True
+            if switch in self.managed_off and elapsed:
+                usage.add_off_time(elapsed)
+            state = self.hass.states.get(switch)
+            on_for = None
+            changed = getattr(state, "last_changed", None)
+            if state is not None and state.state == STATE_ON and changed is not None:
+                on_for = (now - changed).total_seconds()
+            reason = shed_block(self._details(switch), usage, on_for,
+                                usage.rate_w or self._shed_rate(switch, now))
+            if reason:
+                blocks[switch] = reason
+        self.shed_blocks = blocks
+
+    def _forced_restore_candidate(self):
+        """First V15-shed load whose own limit is reached (max off, quota,
+        maximum usable energy): switched on regardless of the budget."""
+        for switch in tuple(self.managed_off):
+            state = self.hass.states.get(switch)
+            if state is None or state.state != STATE_OFF or switch in self.pending_on:
+                continue
+            reason = forced_restore(self._details(switch), self.usage.setdefault(switch, LoadUsage()))
+            if reason:
+                return switch, reason
+        return None, None
 
     def _first_on_switch(self):
         return choose_switch(
@@ -260,6 +322,9 @@ class V15Monitor:
         self.pending_off.pop(entity_id, None)
         if entity_id not in self.managed_off:
             self.managed_off[entity_id] = dt_util.now()
+            self.usage.setdefault(entity_id, LoadUsage()).start_shed(
+                self._shed_rate(entity_id, dt_util.utcnow()))
+            self._save_usage()
             _LOGGER.info("V15 confirmed managed switch off: %s", entity_id)
         self.last_action = f"Abgeschaltet: {entity_id}"
         self.notify()
@@ -282,6 +347,8 @@ class V15Monitor:
             self.pending_off.pop(entity_id, None)
             if entity_id in self.managed_off:
                 self.managed_off.pop(entity_id, None)
+                self.usage.setdefault(entity_id, LoadUsage()).end_shed()
+                self._save_usage()
                 self.restore_candidate = None
                 self.restore_since = None
                 _LOGGER.info("V15 released managed switch after ON: %s", entity_id)
@@ -343,6 +410,7 @@ class V15Monitor:
             self._learning_saved = now
             self.hass.async_create_task(
                 self.learning_storage.async_save(self._learning_snapshot()))
+            self._save_usage()
         self.effective = {s: self._effective(s) for s in self.load_entities}
 
     def _learning_snapshot(self):
@@ -369,6 +437,8 @@ class V15Monitor:
                 "catch_up_w": _round(learned.get("catch_up_w")),
                 "catch_up_events": learned.get("catch_up_events", 0),
                 "state": learner.state() if learner else None,
+                "shed_block": self.shed_blocks.get(switch),
+                **remaining(self._details(switch), self.usage.get(switch) or LoadUsage()),
                 "last_catch_up": learner.catch_ups[-1] if learner and learner.catch_ups else None,
                 "running_minutes": learned.get("samples", 0),
             }
@@ -412,6 +482,7 @@ class V15Monitor:
         slot = quarter_start(now)
         self._cleanup_pending(now)
         self._learn(dt_util.utcnow())
+        self._account_usage(dt_util.utcnow())
         self.hc.reconcile(now)
         if self.demo_data:
             elapsed_demo = (now - self.demo_started).total_seconds() if self.demo_started else 0
@@ -529,6 +600,8 @@ class V15Monitor:
             "restore_candidate": restore_candidate,
             "restore_ready": restore_ready,
             "restore_status": restore_status,
+            "last_forced_restore": self.forced_status,
+            "shed_blocks": dict(self.shed_blocks),
         }
         if (self.enabled and trusted and risky and candidate) or (
             self.enabled and self.last_shed_time and
@@ -545,6 +618,12 @@ class V15Monitor:
         self.pv.evaluate(now, watts, cal, trusted)
         self.notify()
 
+        forced, forced_reason = (None, None) if self.demo_data else self._forced_restore_candidate()
+        if forced is not None and not self.control_busy and not self.action_pending:
+            # The load's own limit: in every mode, regardless of the budget.
+            self.action_pending = True
+            self.hass.async_create_task(self.async_force_restore(forced, forced_reason))
+            return
         cooldown_ok = self.last_shed_time is None or (now - self.last_shed_time).total_seconds() >= 30
         if (self.enabled and not self.demo_data and trusted and risky and candidate and cooldown_ok
                 and not self.control_busy and not self.action_pending):
@@ -634,6 +713,8 @@ class V15Monitor:
             # Never retry automatically for the same OFF incident. A device
             # that fails to report ON stays off for manual inspection.
             self.managed_off.pop(entity_id, None)
+            self.usage.setdefault(entity_id, LoadUsage()).end_shed()
+            self._save_usage()
             self.restore_candidate = None
             self.restore_since = None
             current = self.hass.states.get(entity_id)
@@ -653,6 +734,49 @@ class V15Monitor:
             self.control_busy = False
             self.action_pending = False
             self.notify()
+
+    async def async_force_restore(self, entity_id, reason):
+        """Switch a V15-shed load on again because its own limit is reached."""
+        if self.control_busy:
+            self.action_pending = False
+            return
+        self.control_busy = True
+        try:
+            state = self.hass.states.get(entity_id)
+            if entity_id not in self.managed_off or state is None or state.state != STATE_OFF:
+                return
+            now = dt_util.now()
+            self.pending_on[entity_id] = now
+            await self.hass.services.async_call(
+                "switch", "turn_on", {"entity_id": entity_id}, blocking=True)
+            self.last_restore_time = dt_util.now()
+            self.managed_off.pop(entity_id, None)
+            self.usage.setdefault(entity_id, LoadUsage()).end_shed()
+            self._save_usage()
+            if self.restore_candidate == entity_id:
+                self.restore_candidate = None
+                self.restore_since = None
+            current = self.hass.states.get(entity_id)
+            if current is not None and current.state == STATE_ON:
+                self.pending_on.pop(entity_id, None)
+            self.forced_status = f"{entity_id}: {reason} ({now:%H:%M:%S})"
+            self.last_action = f"Wiedereingeschaltet (eigene Grenze {reason}): {entity_id}"
+            _LOGGER.info("V15 restored %s: own limit %s reached", entity_id, reason)
+        except Exception:
+            self.pending_on.pop(entity_id, None)
+            _LOGGER.exception("V15 failed to restore %s after its limit", entity_id)
+            self.last_action = "Fehler bei Wiedereinschaltung (siehe Protokoll)"
+        finally:
+            self.control_busy = False
+            self.action_pending = False
+            self.notify()
+
+    def _usage_snapshot(self):
+        return {switch: usage.to_dict() for switch, usage in self.usage.items()}
+
+    def _save_usage(self):
+        if self.usage_storage is not None:
+            self.hass.async_create_task(self.usage_storage.async_save(self._usage_snapshot()))
 
     async def async_start(self):
         await self.costs.async_load()
@@ -696,10 +820,19 @@ class V15Monitor:
         standby_w = float(self.config.get(CONF_LOAD_MIN_W, DEFAULT_LOAD_MIN_W))
         for switch, sensor in self.all_load_sensors.items():
             self.learners[switch] = LoadLearner.from_dict(stored.get(switch), sensor, standby_w)
+        self.usage_storage = Store(
+            self.hass, 1, f"v15_lastmanagement.{self.entry.entry_id}.usage")
+        stored_usage = await self.usage_storage.async_load() or {}
+        for switch in self.load_entities:
+            usage = LoadUsage.from_dict(stored_usage.get(switch))
+            usage.end_shed()  # V15 does not keep shed loads across a restart (yet)
+            self.usage[switch] = usage
 
     async def _async_save_learning_at_stop(self, _event):
         self._stop_listener = None
         await self.learning_storage.async_save(self._learning_snapshot())
+        if self.usage_storage is not None:
+            await self.usage_storage.async_save(self._usage_snapshot())
 
     async def async_stop(self):
         if self._stop_listener is not None:
@@ -707,6 +840,8 @@ class V15Monitor:
             self._stop_listener = None
         if self.learning_storage is not None:
             await self.learning_storage.async_save(self._learning_snapshot())
+        if self.usage_storage is not None:
+            await self.usage_storage.async_save(self._usage_snapshot())
         self.evcc.deactivate("HA-Neustart oder Konfigurationswechsel; keine automatische evcc-Freigabe")
         self.hc.deactivate()
         self.pv.deactivate("HA-Neustart oder Konfigurationswechsel")
