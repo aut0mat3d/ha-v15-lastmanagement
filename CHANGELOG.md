@@ -7,6 +7,25 @@ Work in progress on branch `feature/3b-load-types`.
 - **Load form:** adding takes two pages (switch/load type, then power, times, fallback), editing one page. Only fields that fit the load type and the device are shown.
   All new settings are optional.
 
+- **Lernen (Leistungssensor):** Laufleistung (Median, p95) und Nachholleistung nach dem Wiedereinschalten werden aus dem Leistungssensor gelernt, passiv und auch im Probelauf.
+  Speicher (Powerstation, USV) bleiben beim Nachladen in ihrer Nachholphase, bis sie wieder voll sind; Kühlgeräte beenden sie, wenn der Verdichter stoppt.
+  Bis ein Wert gelernt ist, gilt die Eingabe – beim Wiedereinschalten der höhere Wert aus Eingabe und höchster Messung.
+  Ein Verbraucher mit „durch Messung ersetzen“, aber ohne Eingabe und ohne gelernten Wert, wird weder abgeworfen noch wieder eingeschaltet (Lernphase).
+- **Learning (power sensor):** running power (median, p95) and the catch-up power after switching back on are learned from the power sensor, passively and also in trial mode.
+  Storages (power station, UPS) stay in their catch-up phase while recharging until full; fridges end it when the compressor stops.
+  Until a value is learned the entry applies – for switching back on the higher of entry and highest measurement.
+  A load set to "replace by measurement" without an entry and without a learned value is neither shed nor switched back on (learning phase).
+- **Zeiten und Grenzen je Verbraucher:** Mindest-Ein, maximale Anforderungen je Tag, Tageskontingent (einfach: Stunden, nachholend: Wh), Zähler ab Mitternacht.
+  Ist das maximale Aus, das Kontingent oder die maximal nutzbare Energie erreicht, schaltet V15 den Verbraucher unabhängig vom Budget wieder ein (in jeder Betriebsart außer Demo).
+- **Times and limits per load:** minimum on time, maximum requests per day, daily quota (simple: hours, deferrable: Wh), counters restart at midnight.
+  When the maximum off time, the quota or the maximum usable energy is reached, V15 switches the load on again regardless of the budget (in every mode but demo).
+- **Energiekonto (nachholende Verbraucher):** fehlende Energie eines Speichers – wächst, solange er aus ist, sinkt beim Nachladen um die gemessene Leistung über Grundniveau × (1 − Ladeverlust), ist 0, wenn er wieder voll ist.
+  Die maximal nutzbare Energie gilt gegen das Konto; nach Erreichen erst wieder abwerfbar, wenn voll. Der Ladeverlust eines Zyklus wird gemessen und angezeigt.
+- **Energy account (deferrable loads):** the energy a storage lacks – grows while it is off, shrinks while recharging by the measured power above its running level × (1 − charging losses), 0 when full again.
+  The maximum usable energy applies to the account; once reached, the storage is not shed again before it is full. The charging losses of a cycle are measured and shown.
+- Diagnose: Sensor „V15 Verbraucher in Lernphase“ mit den geltenden Werten, ihrer Herkunft, Sperrgründen, Zählern und Konto je Verbraucher.
+- Diagnostics: sensor "V15 loads in learning phase" with the values in use, their source, blocking reasons, counters and account per load.
+
 ### Mindest-Ausschaltzeit je Verbraucher (Migration 1.2 → 1.3) / Minimum off time per load
 
 **Was sich ändert:** Die bisher allgemeine „Mindestausschaltdauer je Verbraucher“ wird bei der Aktualisierung automatisch in jeden bestehenden Verbraucher übernommen (Sekunden → Minuten, aufgerundet; 180 s → 3 min).
