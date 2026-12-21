@@ -187,6 +187,8 @@ class V15Explanation(SensorEntity):
                 "restore_candidate": self.monitor.data.get("restore_candidate"),
                 "restore_ready": self.monitor.data.get("restore_ready", False),
                 "restore_status": self.monitor.data.get("restore_status"),
+                "last_forced_restore": self.monitor.data.get("last_forced_restore"),
+                "shed_blocks": self.monitor.data.get("shed_blocks"),
                 "pending_restore_confirmation": list(self.monitor.pending_on),
                 "pv_start_configured": self.monitor.pv.configured,
                 "pv_start_live": self.monitor.pv.enabled,

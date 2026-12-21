@@ -700,3 +700,19 @@ async def test_step3_requests_survive_reload(hass: HomeAssistant, freezer):
     assert monitor.usage[SW[0]].requests == 1
     assert monitor.usage[SW[0]].rate_w is None  # shed loads are not kept across a reload (yet)
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_step3_rate_of_recharging_storage_is_its_running_level(hass: HomeAssistant):
+    entry = await setup_legacy(hass)
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    learner = monitor.learners[SW[0]]
+    learner.samples.extend([100.0] * 40)
+    from homeassistant.util import dt as dt_util
+    learner._phase = {"start": dt_util.utcnow(), "off_s": 3600, "minutes": [], "running": 100.0,
+                      "before_w": 100.0}
+    learner._last_on = True
+    hass.states.async_set(PW[0], "390", {"unit_of_measurement": "W"})
+    from homeassistant.util import dt as dt_util
+    rate = monitor._shed_rate(SW[0], dt_util.utcnow())
+    assert rate == 110.0  # 100 W x 1.1, not 390 W
+    assert await hass.config_entries.async_unload(entry.entry_id)

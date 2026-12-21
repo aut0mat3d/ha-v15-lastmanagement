@@ -114,6 +114,7 @@ class V15Monitor:
         self._usage_dirty = False
         self.shed_blocks = {}
         self.forced_status = None
+        self.forced_pending = {}
         self._stop_listener = None
         self._learning_dirty = False
         self._learning_saved = None
@@ -220,10 +221,14 @@ class V15Monitor:
         """Energy rate a shed load lacks: power at switch-off, learned p95, entry (+10 %)."""
         before = None
         sensor = self.all_load_sensors.get(entity_id)
-        if sensor:
+        learner = self.learners.get(entity_id)
+        if learner is not None and learner.state() == "catching_up":
+            # A storage that is recharging: its charging power is catch-up,
+            # not consumption. The running level (pass-through) applies.
+            before = learner.reference_power()
+        elif sensor:
             before = measured_watts(self.hass.states.get(sensor), now,
                                     int(self.config.get(CONF_STALE, DEFAULT_STALE)))
-        learner = self.learners.get(entity_id)
         p95 = learner.result().get("p95_w") if learner else None
         entered = (self.config.get(CONF_RESTORE_POWERS) or {}).get(entity_id)
         return shed_rate(self._details(entity_id), before, p95, entered)
@@ -341,7 +346,10 @@ class V15Monitor:
         elif new_state.state == STATE_ON:
             if entity_id in self.pending_on:
                 self.pending_on.pop(entity_id, None)
-                self.last_action = f"Wiedereingeschaltet (bestätigt): {entity_id}"
+                forced = self.forced_pending.pop(entity_id, None)
+                self.last_action = (
+                    f"Wiedereingeschaltet (eigene Grenze {forced}, bestätigt): {entity_id}"
+                    if forced else f"Wiedereingeschaltet (bestätigt): {entity_id}")
             # Manual/external ON revokes our right to restore this load.
             self.pending_off.pop(entity_id, None)
             if entity_id in self.managed_off:
@@ -746,6 +754,7 @@ class V15Monitor:
                 return
             now = dt_util.now()
             self.pending_on[entity_id] = now
+            self.forced_pending[entity_id] = reason
             await self.hass.services.async_call(
                 "switch", "turn_on", {"entity_id": entity_id}, blocking=True)
             self.last_restore_time = dt_util.now()
