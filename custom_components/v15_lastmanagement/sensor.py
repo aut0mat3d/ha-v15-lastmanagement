@@ -19,7 +19,7 @@ FIELDS = {
 async def async_setup_entry(hass, entry, async_add_entities):
     m = hass.data[DOMAIN][entry.entry_id]
     entities = [V15Sensor(m, key, *metadata) for key, metadata in FIELDS.items()]
-    entities.extend([V15Explanation(m), V15LastCompletedQuarterSensor(m)])
+    entities.extend([V15Explanation(m), V15LastCompletedQuarterSensor(m), V15LoadsSensor(m)])
     entities.extend(V15SheddingInformationSensor(m, key) for key in (
         "required", "measured", "balance",
     ))
@@ -348,6 +348,38 @@ class V15NetworkCostSensor(SensorEntity):
             "estimate_only": True,
             "not_an_invoice": True,
         }
+
+    async def async_added_to_hass(self):
+        self.async_on_remove(self.monitor.subscribe(self.async_write_ha_state))
+
+
+class V15LoadsSensor(SensorEntity):
+    """3b: loads still learning (state) and per-load values in use (attributes).
+
+    The per-load attribute is not written to the recorder: it is a live view
+    and would otherwise store a large blob every few seconds.
+    """
+
+    _attr_has_entity_name = False
+    _attr_name = "V15 Verbraucher in Lernphase"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _unrecorded_attributes = frozenset({"loads"})
+
+    def __init__(self, monitor):
+        self.monitor = monitor
+        self._attr_unique_id = f"{monitor.entry.entry_id}_loads_learning"
+        self._attr_device_info = v15_device_info(monitor)
+
+    @property
+    def native_value(self):
+        return sum(1 for load in self.monitor.load_overview().values()
+                   if load["status"] == "learning")
+
+    @property
+    def extra_state_attributes(self):
+        return {"loads": self.monitor.load_overview(),
+                "sources": "learned = gelernt, entered = Eingabe, provisional = vorläufig (höchste Messung)",
+                "status": "learning = Lernphase (wird nicht abgeworfen), collecting = sammelt Daten, learned = gelernt, no_sensor = ohne Sensor"}
 
     async def async_added_to_hass(self):
         self.async_on_remove(self.monitor.subscribe(self.async_write_ha_state))

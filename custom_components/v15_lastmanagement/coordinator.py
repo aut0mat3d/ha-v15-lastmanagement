@@ -25,7 +25,9 @@ from .const import (
 from .math_v15 import quarter_start, calculate, completed_quarter, required_reduction
 from .restore_logic import power_headroom_ok, periods_satisfied
 from .load_power_logic import choose_switch, shedding_capacity
-from .loads import load_settings, min_off_seconds, CONF_LOAD_DETAILS
+from .loads import load_settings, min_off_seconds, CONF_LOAD_DETAILS, CONF_SHED_W
+from .load_learning import LoadLearner, effective_powers
+from .load_power_logic import measured_watts
 from .evcc_control import V15EvccController
 from .home_connect_support import V15HomeConnectController
 from .pv_start import V15PvStartController
@@ -43,6 +45,12 @@ SHED_CONFIRMATION_SECONDS = 20
 RESTORE_SPACING_SECONDS = 60
 # Avoid turning on a load right before the meter's quarter-hour reset.
 RESTORE_MIN_REMAINING_SECONDS = 90
+# Learned values are written at most this often (and at unload).
+LEARNING_SAVE_DELAY_SECONDS = 600
+
+
+def _round(value):
+    return None if value is None else round(value)
 
 
 class V15Monitor:
@@ -87,6 +95,18 @@ class V15Monitor:
         self.restore_candidate = None
         self.restore_since = None
         self.restore_status = "Wiedereinschaltung nicht geprüft"
+        # 3b: learning from every load with a power sensor (also without
+        # dynamic selection and in trial mode); never switches anything.
+        self.all_load_sensors = {
+            switch: sensor for switch, sensor in configured_sensors.items()
+            if switch in self.load_entities and isinstance(sensor, str)
+            and sensor.startswith("sensor.") and sensor != self.grid_entity
+        }
+        standby_w = float(self.config.get(CONF_LOAD_MIN_W, DEFAULT_LOAD_MIN_W))
+        self.learners = {switch: LoadLearner(sensor, standby_w)
+                         for switch, sensor in self.all_load_sensors.items()}
+        self.learning_storage = None
+        self.effective = {}
         self.evcc = V15EvccController(self)
         self.hc = V15HomeConnectController(self)
         self.pv = V15PvStartController(self)
@@ -176,9 +196,14 @@ class V15Monitor:
         except (ValueError, TypeError):
             return None
 
+    def _sheddable_loads(self):
+        """Loads in their learning phase are neither shed nor restored."""
+        return [s for s in self.load_entities
+                if not self.effective.get(s, {}).get("learning")]
+
     def _first_on_switch(self):
         return choose_switch(
-            self.load_entities, self.hass.states.get, self.load_power_sensors,
+            self._sheddable_loads(), self.hass.states.get, self.load_power_sensors,
             float(self.config.get(CONF_LOAD_MIN_W, DEFAULT_LOAD_MIN_W)),
             dt_util.utcnow(), int(self.config.get(CONF_STALE, DEFAULT_STALE)),
         )
@@ -210,7 +235,8 @@ class V15Monitor:
             self.config.get(CONF_RESTORE_POWERS, {}) or {},
             float(self.config.get(CONF_LOAD_MIN_W, DEFAULT_LOAD_MIN_W)),
             dt_util.utcnow(), int(self.config.get(CONF_STALE, DEFAULT_STALE)),
-            excluded=set(self.pending_off) | set(self.pending_on) | set(self.managed_off),
+            excluded=(set(self.pending_off) | set(self.pending_on) | set(self.managed_off)
+                      | {s for s in self.load_entities if s not in self._sheddable_loads()}),
         )
         result.update(capacity)
         result["capacity_status"] = result.pop("status")
@@ -274,11 +300,66 @@ class V15Monitor:
         return min_off_seconds((self.config.get(CONF_LOAD_DETAILS) or {}).get(entity_id))
 
     def _restore_power(self, entity_id):
-        try:
-            power = float(self.config.get(CONF_RESTORE_POWERS, {}).get(entity_id, 0))
-        except (ValueError, TypeError):
+        """Power checked before switching a load back on (3b: learned, entered,
+        provisional; empty restore power = power when shedding)."""
+        effective = self.effective.get(entity_id) or self._effective(entity_id)
+        if effective["learning"]:
             return None
-        return power if math.isfinite(power) and 10 <= power <= 25000 else None
+        return effective["restore_w"]
+
+    def _effective(self, entity_id):
+        details = (self.config.get(CONF_LOAD_DETAILS) or {}).get(entity_id, {})
+        load = {**details,
+                CONF_SHED_W: (self.config.get(CONF_RESTORE_POWERS) or {}).get(entity_id),
+                "power_sensor": self.all_load_sensors.get(entity_id)}
+        learner = self.learners.get(entity_id)
+        return effective_powers(load, learner.result() if learner else None)
+
+    def _learn(self, now):
+        """Feed every learner; schedule a save when something was learned."""
+        stale_s = int(self.config.get(CONF_STALE, DEFAULT_STALE))
+        changed = False
+        for switch, learner in self.learners.items():
+            state = self.hass.states.get(switch)
+            switch_on = (None if state is None or state.state not in (STATE_ON, STATE_OFF)
+                         else state.state == STATE_ON)
+            watts = None
+            if switch_on:
+                watts = measured_watts(self.hass.states.get(learner.sensor), now, stale_s,
+                                       getattr(state, "last_changed", None))
+            learner.observe(now, switch_on, watts)
+            changed = changed or learner.changed
+            learner.changed = False
+        if changed and self.learning_storage is not None:
+            self.learning_storage.async_delay_save(self._learning_snapshot,
+                                                   LEARNING_SAVE_DELAY_SECONDS)
+        self.effective = {s: self._effective(s) for s in self.load_entities}
+
+    def _learning_snapshot(self):
+        return {switch: learner.to_dict() for switch, learner in self.learners.items()}
+
+    def load_overview(self):
+        """Per-load diagnostics: effective values, sources, learning status."""
+        overview = {}
+        for switch in self.load_entities:
+            effective = self.effective.get(switch) or self._effective(switch)
+            learner = self.learners.get(switch)
+            learned = learner.result() if learner else {}
+            overview[switch] = {
+                # learning = learning phase (neither shed nor restored);
+                # collecting/learned = data state of the sensor; no_sensor.
+                "status": ("learning" if effective["learning"] else
+                           learned.get("status", "no_sensor")),
+                "shed_w": _round(effective["shed_w"]), "shed_source": effective["shed_source"],
+                "restore_w": _round(effective["restore_w"]),
+                "restore_source": effective["restore_source"],
+                "median_w": _round(learned.get("median_w")), "p95_w": _round(learned.get("p95_w")),
+                "max_w": _round(learned.get("max_w")),
+                "catch_up_w": _round(learned.get("catch_up_w")),
+                "catch_up_events": learned.get("catch_up_events", 0),
+                "running_minutes": learned.get("samples", 0),
+            }
+        return overview
 
     def _restore_eligible(self, now, watts, cal, trusted):
         """Return (candidate, reason) for conservative one-at-a-time restore."""
@@ -317,6 +398,7 @@ class V15Monitor:
         now = dt_util.now()
         slot = quarter_start(now)
         self._cleanup_pending(now)
+        self._learn(dt_util.utcnow())
         self.hc.reconcile(now)
         if self.demo_data:
             elapsed_demo = (now - self.demo_started).total_seconds() if self.demo_started else 0
@@ -561,6 +643,7 @@ class V15Monitor:
 
     async def async_start(self):
         await self.costs.async_load()
+        await self._async_load_learning()
         self.listeners.append(async_track_state_change_event(
             self.hass, [self.grid_entity], self.update
         ))
@@ -589,7 +672,18 @@ class V15Monitor:
         ))
         self.update()
 
+    async def _async_load_learning(self):
+        from homeassistant.helpers.storage import Store
+        self.learning_storage = Store(
+            self.hass, 1, f"v15_lastmanagement.{self.entry.entry_id}.learning")
+        stored = await self.learning_storage.async_load() or {}
+        standby_w = float(self.config.get(CONF_LOAD_MIN_W, DEFAULT_LOAD_MIN_W))
+        for switch, sensor in self.all_load_sensors.items():
+            self.learners[switch] = LoadLearner.from_dict(stored.get(switch), sensor, standby_w)
+
     async def async_stop(self):
+        if self.learning_storage is not None:
+            await self.learning_storage.async_save(self._learning_snapshot())
         self.evcc.deactivate("HA-Neustart oder Konfigurationswechsel; keine automatische evcc-Freigabe")
         self.hc.deactivate()
         self.pv.deactivate("HA-Neustart oder Konfigurationswechsel")

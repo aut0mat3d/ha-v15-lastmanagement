@@ -539,3 +539,33 @@ async def test_rename_dialog_edits_priority_and_power(hass: HomeAssistant):
     renamed = await rename("0 · Fridge · 5 W")  # invalid: stored values stay
     assert renamed.data["priority"] == 7 and renamed.data["shed_watts"] == 90
     assert renamed.title == "7 · Fridge · 90 W · 📈"
+
+
+async def test_learning_phase_load_is_not_shed(hass: HomeAssistant):
+    """A load that asks for measurement but has neither an entered nor a
+    learned value is in its learning phase: never a shedding candidate."""
+    entry = await setup_legacy(hass)
+    hass.states.async_set("switch.ps", "on", {"friendly_name": "Powerstation"})
+    hass.states.async_set("sensor.ps_power", "100", {"unit_of_measurement": "W"})
+    result = await _add(hass, entry, {
+        "switch_entity": "switch.ps", "priority": 1, "power_sensor": "sensor.ps_power",
+        "shed_from_measurement": True, "restore_from_measurement": True,
+        "fallback": {"non_critical": True}})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    monitor.update()
+    assert monitor.effective["switch.ps"]["learning"] is True
+    assert "switch.ps" not in monitor._sheddable_loads()
+    assert monitor._restore_power("switch.ps") is None
+    overview = monitor.load_overview()
+    assert overview["switch.ps"]["status"] == "learning"
+    # Legacy loads keep their entered values (their sensors only collect data).
+    assert overview[SW[0]]["status"] == "collecting"
+    assert overview[SW[0]]["restore_w"] == 100 and overview[SW[0]]["restore_source"] == "entered"
+    ids = [s.entity_id for s in hass.states.async_all("sensor") if "lernphase" in s.entity_id]
+    assert ids, [s.entity_id for s in hass.states.async_all("sensor")]
+    assert hass.states.get(ids[0]).state == "1"
+    # Learned data is written at unload.
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()

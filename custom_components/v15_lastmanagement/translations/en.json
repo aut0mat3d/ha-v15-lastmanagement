@@ -409,7 +409,7 @@
             "shed_watts": "Power in normal operation – not the startup peak (the 15-minute average is what counts).\nAlso used for switching back on if nothing is entered there.",
             "shed_from_measurement": "With a power sensor: V15 uses the measured or learned power; the entered value stays the fallback.\nWithout an entered value the load is used only once a plausible reading exists.",
             "restore_watts": "Power right after switching back on, e.g. a power station recharging (240 W instead of 100 W in operation). Empty = power when shedding.",
-            "restore_from_measurement": "With a power sensor: V15 learns the catch-up power from the first minutes after switching back on (median, at least 3 events).\nUntil then the highest plausible reading applies."
+            "restore_from_measurement": "With a power sensor: V15 learns the catch-up power from the first minutes after switching back on (median, at least 3 events).\nUntil then the entered restore power applies, otherwise the highest plausible reading."
           },
           "sections": {
             "times": {
@@ -471,7 +471,7 @@
             "shed_watts": "Power in normal operation – not the startup peak (the 15-minute average is what counts).\nAlso used for switching back on if nothing is entered there.",
             "shed_from_measurement": "With a power sensor: V15 uses the measured or learned power; the entered value stays the fallback.\nWithout an entered value the load is used only once a plausible reading exists.",
             "restore_watts": "Power right after switching back on, e.g. a power station recharging (240 W instead of 100 W in operation). Empty = power when shedding.",
-            "restore_from_measurement": "With a power sensor: V15 learns the catch-up power from the first minutes after switching back on (median, at least 3 events).\nUntil then the highest plausible reading applies."
+            "restore_from_measurement": "With a power sensor: V15 learns the catch-up power from the first minutes after switching back on (median, at least 3 events).\nUntil then the entered restore power applies, otherwise the highest plausible reading."
           },
           "sections": {
             "times": {

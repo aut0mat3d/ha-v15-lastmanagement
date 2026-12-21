@@ -1,0 +1,153 @@
+"""Learning running and catch-up power (3b), without Home Assistant."""
+from datetime import datetime, timedelta, timezone
+import importlib
+from pathlib import Path
+import sys
+from types import ModuleType
+import unittest
+
+_pkg = ModuleType("v15_learning_pkg")
+_pkg.__path__ = [str(Path(__file__).resolve().parents[1] / "custom_components/v15_lastmanagement")]
+sys.modules["v15_learning_pkg"] = _pkg
+learning = importlib.import_module("v15_learning_pkg.load_learning")
+
+T0 = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+
+
+def run(learner, start, minutes, watts, on=True, step_s=5):
+    """Feed constant readings; returns the time after the last reading."""
+    now = start
+    end = start + timedelta(minutes=minutes)
+    while now < end:
+        learner.observe(now, on, watts if on else None)
+        now += timedelta(seconds=step_s)
+    return now
+
+
+class TestRunningPower(unittest.TestCase):
+    def test_learns_median_and_p95_after_enough_minutes(self):
+        learner = learning.LoadLearner("sensor.ps", standby_w=10)
+        t = run(learner, T0, 20, 100.0)
+        self.assertEqual(learner.result()["status"], "collecting")
+        self.assertIsNone(learner.result()["median_w"])
+        t = run(learner, t, 12, 130.0)
+        result = learner.result()
+        self.assertEqual(result["status"], "learned")
+        self.assertAlmostEqual(result["median_w"], 100.0, delta=0.5)
+        self.assertAlmostEqual(result["p95_w"], 130.0, delta=0.5)
+        self.assertAlmostEqual(result["max_w"], 130.0, delta=0.5)
+
+    def test_standby_and_off_minutes_are_not_running_power(self):
+        learner = learning.LoadLearner("sensor.fridge", standby_w=10)
+        t = run(learner, T0, 10, 2.0)          # compressor idle
+        t = run(learner, t, 10, 0.0, on=False)  # switched off
+        self.assertEqual(learner.result()["samples"], 0)
+
+    def test_gaps_are_not_bridged(self):
+        learner = learning.LoadLearner("sensor.ps", standby_w=10)
+        learner.observe(T0, True, 100.0)
+        learner.observe(T0 + timedelta(minutes=10), True, 100.0)
+        learner.observe(T0 + timedelta(minutes=11, seconds=5), True, 100.0)
+        self.assertEqual(learner.result()["samples"], 0)
+
+    def test_implausible_readings_are_ignored(self):
+        learner = learning.LoadLearner("sensor.ps", standby_w=10)
+        run(learner, T0, 5, float("nan"))
+        run(learner, T0 + timedelta(minutes=5), 5, 99999.0)
+        self.assertEqual(learner.result()["samples"], 0)
+
+
+class TestCatchUp(unittest.TestCase):
+    def shed_cycle(self, learner, t, off_min=5, catch_min=8, catch_w=240.0):
+        t = run(learner, t, off_min, 0.0, on=False)
+        t = run(learner, t, catch_min, catch_w)
+        return run(learner, t, 5, 100.0)
+
+    def test_catch_up_power_after_three_events(self):
+        learner = learning.LoadLearner("sensor.ps", standby_w=10)
+        t = run(learner, T0, 40, 100.0)
+        for n in range(3):
+            self.assertEqual(learner.result()["catch_up_events"], n)
+            self.assertIsNone(learner.result()["catch_up_w"])
+            t = self.shed_cycle(learner, t)
+        result = learner.result()
+        self.assertEqual(result["catch_up_events"], 3)
+        self.assertAlmostEqual(result["catch_up_w"], 240.0, delta=1)
+        event = learner.catch_ups[-1]
+        self.assertTrue(event["settled"])
+        self.assertEqual(event["off_s"], 300)
+        self.assertAlmostEqual(event["extra_wh"], 140 * 8 / 60, delta=3)
+        # Catch-up minutes do not inflate the running power.
+        self.assertAlmostEqual(result["p95_w"], 100.0, delta=0.5)
+
+    def test_short_off_is_no_catch_up(self):
+        learner = learning.LoadLearner("sensor.ps", standby_w=10)
+        t = run(learner, T0, 40, 100.0)
+        t = run(learner, t, 0.5, 0.0, on=False)
+        run(learner, t, 10, 240.0)
+        self.assertEqual(learner.result()["catch_up_events"], 0)
+
+    def test_catch_up_ends_after_15_minutes(self):
+        learner = learning.LoadLearner("sensor.ps", standby_w=10)
+        t = run(learner, T0, 40, 100.0)
+        t = run(learner, t, 30, 0.0, on=False)
+        run(learner, t, 20, 240.0)
+        event = learner.catch_ups[-1]
+        self.assertFalse(event["settled"])
+        self.assertEqual(event["minutes"], 15)
+
+
+class TestPersistence(unittest.TestCase):
+    def test_roundtrip_and_sensor_change(self):
+        learner = learning.LoadLearner("sensor.ps", standby_w=10)
+        run(learner, T0, 35, 100.0)
+        data = learner.to_dict()
+        again = learning.LoadLearner.from_dict(data, "sensor.ps", 10)
+        self.assertEqual(again.result()["status"], "learned")
+        other = learning.LoadLearner.from_dict(data, "sensor.other", 10)
+        self.assertEqual(other.result()["samples"], 0)
+        self.assertEqual(learning.LoadLearner.from_dict(None, "sensor.ps", 10).result()["samples"], 0)
+
+
+class TestEffectivePowers(unittest.TestCase):
+    LEARNED = {"median_w": 100.0, "p95_w": 130.0, "max_w": 144.0, "catch_up_w": 240.0}
+
+    def test_legacy_load_behaves_as_3a(self):
+        eff = learning.effective_powers({"shed_watts": 60, "power_sensor": "sensor.f"}, self.LEARNED)
+        self.assertEqual((eff["shed_w"], eff["restore_w"], eff["learning"]), (60, 60, False))
+        self.assertEqual(eff["restore_source"], "entered")
+
+    def test_learning_phase_without_values(self):
+        load = {"power_sensor": "sensor.ps", "shed_from_measurement": True,
+                "restore_from_measurement": True}
+        eff = learning.effective_powers(load, {"median_w": None, "max_w": None})
+        self.assertTrue(eff["learning"])
+        self.assertIsNone(eff["restore_w"])
+
+    def test_learned_values_win(self):
+        load = {"power_sensor": "sensor.ps", "shed_watts": 90, "restore_watts": 200,
+                "shed_from_measurement": True, "restore_from_measurement": True}
+        eff = learning.effective_powers(load, self.LEARNED)
+        self.assertEqual((eff["shed_w"], eff["shed_source"]), (100.0, "learned"))
+        self.assertEqual((eff["restore_w"], eff["restore_source"]), (240.0, "learned"))
+
+    def test_restore_before_learned_entered_then_provisional(self):
+        load = {"power_sensor": "sensor.ps", "shed_watts": 90, "restore_watts": 200,
+                "restore_from_measurement": True}
+        partial = {**self.LEARNED, "catch_up_w": None}
+        eff = learning.effective_powers(load, partial)
+        self.assertEqual((eff["restore_w"], eff["restore_source"]), (200, "entered"))
+        load.pop("restore_watts")
+        eff = learning.effective_powers(load, partial)
+        self.assertEqual((eff["restore_w"], eff["restore_source"]), (144.0, "provisional"))
+
+    def test_without_sensor_flags_have_no_effect(self):
+        load = {"shed_watts": 90, "shed_from_measurement": True, "restore_from_measurement": True}
+        eff = learning.effective_powers(load, self.LEARNED)
+        self.assertEqual((eff["shed_w"], eff["restore_w"], eff["learning"]), (90, 90, False))
+
+    def test_entered_value_is_fallback_while_learning(self):
+        load = {"power_sensor": "sensor.ps", "shed_watts": 90, "shed_from_measurement": True}
+        eff = learning.effective_powers(load, {"median_w": None})
+        self.assertEqual((eff["shed_w"], eff["shed_source"], eff["learning"]),
+                         (90, "entered", False))

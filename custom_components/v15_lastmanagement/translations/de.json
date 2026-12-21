@@ -409,7 +409,7 @@
             "shed_watts": "Leistung im normalen Betrieb – keine Anlaufspitze (es zählt der Viertelstunden-Mittelwert).\nGilt auch für das Wiedereinschalten, wenn dort nichts eingetragen ist.",
             "shed_from_measurement": "Mit Leistungssensor: V15 verwendet die gemessene bzw. gelernte Leistung, die Eingabe bleibt Rückfallwert.\nOhne Eingabe wird der Verbraucher erst genutzt, wenn ein plausibler Messwert vorliegt.",
             "restore_watts": "Leistung direkt nach dem Wiedereinschalten, z. B. Nachladen einer Powerstation (240 W statt 100 W im Betrieb). Leer = Leistung Abwerfen.",
-            "restore_from_measurement": "Mit Leistungssensor: V15 lernt die Nachholleistung aus den ersten Minuten nach dem Wiedereinschalten (Median, mindestens 3 Vorgänge).\nBis dahin gilt die höchste plausible Messung."
+            "restore_from_measurement": "Mit Leistungssensor: V15 lernt die Nachholleistung aus den ersten Minuten nach dem Wiedereinschalten (Median, mindestens 3 Vorgänge).\nBis dahin gilt die eingetragene Leistung Wiedereinschalten, sonst die höchste plausible Messung."
           },
           "sections": {
             "times": {
@@ -471,7 +471,7 @@
             "shed_watts": "Leistung im normalen Betrieb – keine Anlaufspitze (es zählt der Viertelstunden-Mittelwert).\nGilt auch für das Wiedereinschalten, wenn dort nichts eingetragen ist.",
             "shed_from_measurement": "Mit Leistungssensor: V15 verwendet die gemessene bzw. gelernte Leistung, die Eingabe bleibt Rückfallwert.\nOhne Eingabe wird der Verbraucher erst genutzt, wenn ein plausibler Messwert vorliegt.",
             "restore_watts": "Leistung direkt nach dem Wiedereinschalten, z. B. Nachladen einer Powerstation (240 W statt 100 W im Betrieb). Leer = Leistung Abwerfen.",
-            "restore_from_measurement": "Mit Leistungssensor: V15 lernt die Nachholleistung aus den ersten Minuten nach dem Wiedereinschalten (Median, mindestens 3 Vorgänge).\nBis dahin gilt die höchste plausible Messung."
+            "restore_from_measurement": "Mit Leistungssensor: V15 lernt die Nachholleistung aus den ersten Minuten nach dem Wiedereinschalten (Median, mindestens 3 Vorgänge).\nBis dahin gilt die eingetragene Leistung Wiedereinschalten, sonst die höchste plausible Messung."
           },
           "sections": {
             "times": {
