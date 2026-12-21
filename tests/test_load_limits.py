@@ -198,3 +198,14 @@ class TestEnergyAccount(unittest.TestCase):
         again = limits.LoadUsage.from_dict(usage.to_dict())
         again.roll("2026-12-22")
         self.assertAlmostEqual(again.account_wh, 55, places=1)
+
+
+class TestNearTheLimit(unittest.TestCase):
+    def test_switched_on_by_others_just_below_the_limit_waits_until_full(self):
+        usage = limits.LoadUsage(account_wh=246.0)   # Berry switched it on at 246 Wh
+        self.assertEqual(limits.shed_block(STATION, usage, 180, 117), "energy")
+        usage.account_wh = 230.0                     # recharged a little
+        self.assertEqual(limits.shed_block(STATION, usage, 180, 117), "energy")
+        limits.update_account(usage, STATION, 60, switch_off=False, rate_w=None,
+                              catching_up=False, power_w=100, base_w=100, full=True)
+        self.assertIsNone(limits.shed_block(STATION, usage, 180, 117))

@@ -28,8 +28,9 @@ Energy account (step 4, deferrable loads): the energy a storage lacks.
   running level x (1 - charging losses).
 * When the storage is back at running level ("full"), the account is 0, and
   the losses of that cycle are measured (lack / charged).
-* Once the maximum usable energy was reached, the storage is not shed
-  again before it is full (no hovering at the limit).
+* Once the maximum usable energy was reached, or the rest would not last
+  for the minimum off time, the storage is not shed again before it is
+  full (no hovering at the limit).
 The maximum usable energy is checked against the account, so a storage shed
 again while still recharging keeps its remaining lack.
 """
@@ -241,6 +242,8 @@ def shed_block(details, usage, on_for_s, rate_w):
         if max_energy is not None and (
                 usage.wait_full
                 or usage.account_wh + (rate_w or 0) * min_off_s / 3600 > max_energy):
+            # At (or next to) the limit: not shed again before it is full.
+            usage.wait_full = True
             return BLOCK_ENERGY
         quota_wh = _number(details.get(CONF_QUOTA_WH))
         if quota_wh is not None:
