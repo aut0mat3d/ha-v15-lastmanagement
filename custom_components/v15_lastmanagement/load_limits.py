@@ -27,7 +27,8 @@ Energy account (step 4, deferrable loads): the energy a storage lacks.
 * While it recharges, it shrinks by the measured charging power above the
   running level x (1 - charging losses).
 * When the storage is back at running level ("full"), the account is 0, and
-  the losses of that cycle are measured (lack / charged).
+  the losses of that cycle are measured: 1 - lack / charged, the lack taken
+  at running level without the margin.
 * Once the maximum usable energy was reached, or the rest would not last
   for the minimum off time, the storage is not shed again before it is
   full (no hovering at the limit).
@@ -207,9 +208,10 @@ def update_account(usage, details, seconds, *, switch_off, rate_w, catching_up,
         return False
     if switch_off:
         if rate_w:
-            lack = rate_w * seconds / 3600
-            usage.account_wh += lack
-            usage.cycle_lack_wh += lack
+            # The account is conservative (rate with margin); the losses are
+            # measured against the neutral lack (running level, no margin).
+            usage.account_wh += rate_w * seconds / 3600
+            usage.cycle_lack_wh += (base_w or rate_w / RATE_MARGIN) * seconds / 3600
         return False
     if full:
         measured = False

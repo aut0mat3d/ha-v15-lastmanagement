@@ -164,7 +164,8 @@ class TestEnergyAccount(unittest.TestCase):
         self.assertAlmostEqual(usage.account_wh, max(0, 110 - 140 * 0.75), places=3)
         self.assertTrue(self.account(usage, 60, full=True))
         self.assertEqual(usage.account_wh, 0)
-        self.assertAlmostEqual(usage.measured_loss_pct, round((1 - 110 / 140) * 100, 1))
+        # neutral lack: 100 W running level x 60 min = 100 Wh
+        self.assertAlmostEqual(usage.measured_loss_pct, round((1 - 100 / 140) * 100, 1))
 
     def test_shed_again_while_recharging_keeps_the_rest(self):
         usage = limits.LoadUsage()

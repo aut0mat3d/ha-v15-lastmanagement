@@ -731,7 +731,7 @@ async def test_step4_energy_account_cycle(hass: HomeAssistant, freezer):
         "charge_loss_percent": 25})
     await hass.async_block_till_done()
     monitor = hass.data[DOMAIN][entry.entry_id]
-    monitor.learners[SW[0]].samples.extend([50.0] * 40)
+    monitor.learners[SW[0]].samples.extend([100.0] * 40)
     lab_switch_services(hass)
 
     async def run(t, minutes, on, watts):
@@ -744,17 +744,17 @@ async def test_step4_energy_account_cycle(hass: HomeAssistant, freezer):
             await hass.async_block_till_done()
         return t + timedelta(minutes=minutes)
 
-    t = await run(start, 2, True, 50)
+    t = await run(start, 2, True, 100)
     t = await run(t, 20, False, 0)
     usage = monitor.usage[SW[0]]
     assert 33 < usage.account_wh < 38          # 110 W x 20 min
-    t = await run(t, 20, True, 200)
+    t = await run(t, 20, True, 250)
     assert monitor.learners[SW[0]].state() == "catching_up"
-    assert usage.account_wh == 0               # 150 W x 0.75 x 20 min > lack
-    t = await run(t, 5, True, 50)
+    assert usage.account_wh == 0               # 150 W x 0.75 x 20 min >= lack
+    t = await run(t, 5, True, 100)
     assert monitor.learners[SW[0]].catch_ups[-1]["reason"] == "settled"
     assert usage.account_wh == 0
-    assert 20 < usage.measured_loss_pct < 33   # 1 - 36.7 / 50
+    assert 25 < usage.measured_loss_pct < 40   # 1 - 33.3 (100 W x 20 min) / 50
     overview = monitor.load_overview()[SW[0]]
     assert overview["usable_wh_left"] == 250
     assert await hass.config_entries.async_unload(entry.entry_id)
