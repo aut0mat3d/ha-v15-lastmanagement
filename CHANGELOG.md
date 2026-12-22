@@ -25,10 +25,10 @@ Work in progress on branch `feature/3b-load-types`.
   The maximum usable energy applies to the account; the storage may be shed while there is room for its minimum off time (it need not be full). The measured charging losses (mean of the last 3 full charges) replace the entry.
 - **Rückfallebene am Gerät (Tasmota, über MQTT):** Vor dem Abschalten startet V15 in der Steckdose zwei Zeitgeber: eine Erlaubnis von 10 Minuten, die V15 laufend erneuert, und das maximale Aus als feste Grenze.
   Fallen Home Assistant oder das Netzwerk aus, schaltet die Steckdose selbst wieder ein. Von Hand Ausgeschaltetes bleibt aus. Bestätigt die Steckdose die Zeitgeber nicht, wird nicht abgeschaltet.
-  V15 nutzt nur einen freien Regelplatz und freie Zeitgeber; eigene Regeln bleiben unverändert. Shelly ist noch nicht umgesetzt und wird deshalb nicht angeboten.
+  V15 nutzt nur einen freien Regelplatz und freie Zeitgeber; eigene Regeln bleiben unverändert. Shelly ist noch nicht umgesetzt und wird deshalb nicht angeboten – Tester gesucht: `docs/SHELLY_FALLBACK_TESTS.md`.
 - **Device fallback (Tasmota, via MQTT):** before switching off, V15 starts two timers in the plug: a permission of 10 minutes that V15 keeps renewing, and the maximum off time as a fixed limit.
   If Home Assistant or the network fails, the plug switches on by itself. A load switched off by hand stays off. If the plug does not confirm the timers, the load is not switched off.
-  V15 only uses a free rule slot and free timers; your own rules stay unchanged. Shelly is not built yet and therefore not offered.
+  V15 only uses a free rule slot and free timers; your own rules stay unchanged. Shelly is not built yet and therefore not offered – testers wanted: `docs/SHELLY_FALLBACK_TESTS.md`.
 - **Prüfung der Steckdose:** Regeln, Zeitschaltuhren, PulseTime, PowerOnState und Skripte, die V15 stören können, erscheinen unter „Reparaturen“ mit Link zum Gerät; ebenso fehlender Regelplatz und Verbraucher, die mehrfach von anderer Stelle eingeschaltet werden.
 - **Plug check:** rules, timers, PulseTime, PowerOnState and scripts that may interfere with V15 appear under "Repairs" with a link to the device; so do a missing rule slot and loads repeatedly switched on by something else.
 - **Wächter-Skript je Verbraucher einstellbar** (0 = aus), wenn `v15_watchdog.be` auf der Steckdose läuft.
