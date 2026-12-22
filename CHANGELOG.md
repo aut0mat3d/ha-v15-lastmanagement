@@ -15,6 +15,10 @@ Work in progress on branch `feature/3b-load-types`.
   Storages (power station, UPS) stay in their catch-up phase while recharging until full; fridges end it when the compressor stops.
   Until a value is learned the entry applies – for switching back on the higher of entry and highest measurement.
   A load set to "replace by measurement" without an entry and without a learned value is neither shed nor switched back on (learning phase).
+- **Behoben:** Nach dem Wiedereinschalten wurden die Rückfall-Timer der Tasmota-Dose geleert, aber fälschlich als „nicht gestoppt“ gemeldet (Tasmota antwortet direkt nach dem Schalten doppelt).
+  Die Mindest-Einschaltzeit beginnt jetzt nach jedem Abwurf neu, auch wenn er kürzer als 60 s war.
+- **Fixed:** after switching back on, the fallback timers of a Tasmota plug were cleared but wrongly reported as "not stopped" (Tasmota answers twice right after switching).
+  The minimum on time now restarts after every shed, even one shorter than 60 s.
 - **Zeiten und Grenzen je Verbraucher:** Mindest-Ein, maximale Anforderungen je Tag, Tageskontingent (einfach: Stunden, nachholend: Wh), Zähler ab Mitternacht.
   Ist das maximale Aus, das Kontingent oder die maximal nutzbare Energie erreicht, schaltet V15 den Verbraucher wieder ein (in jeder Betriebsart außer Demo) – standardmäßig erst, wenn die Viertelstunde genug Reserve hat („Lastabwurf hat Vorrang“). Nur wer das Häkchen beim Verbraucher entfernt, lässt auch über der Grenze einschalten.
 - **Times and limits per load:** minimum on time, maximum requests per day, daily quota (simple: hours, deferrable: Wh), counters restart at midnight.

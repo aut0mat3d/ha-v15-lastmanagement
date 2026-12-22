@@ -133,6 +133,14 @@ class TestOnSince(unittest.TestCase):
 
     def test_real_off_and_long_gap_reset(self):
         usage = limits.LoadUsage()
+        # Shed by V15 and on again after 25 s: not a blip.
+        usage = type(usage)()
+        usage.observe_switch(self.t0, True, self.t0 - self.td(hours=2))
+        usage.start_shed(100)
+        usage.observe_switch(self.t0 + self.td(seconds=1), False, None)
+        t = self.t0 + self.td(seconds=26)
+        self.assertEqual(usage.observe_switch(t, True, t), 0)
+        usage = type(usage)()
         usage.observe_switch(self.t0, True, self.t0 - self.td(hours=2))
         usage.observe_switch(self.t0 + self.td(seconds=10), False, None)
         usage.observe_switch(self.t0 + self.td(seconds=80), False, None)

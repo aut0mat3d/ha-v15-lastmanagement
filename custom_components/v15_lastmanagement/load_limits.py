@@ -190,6 +190,7 @@ class LoadUsage:
         self.off_s = 0.0
         self.off_wh = 0.0
         self.rate_w = rate_w
+        self.on_since = None                   # a real off time, however short: minimum on restarts
 
     def add_off_time(self, seconds):
         if seconds <= 0:

@@ -22,7 +22,8 @@ class FakePlug:
     def __init__(self):
         self.online = True
         self.lost_replies = 0
-        self.wrong_replies = 0
+        self.repeat_replies = False
+        self.last_reply = None
         self.rules = {1: [True, BUTTON], 2: [False, ""], 3: [False, ""]}
         self.timers = {n: 0 for n in range(1, 9)}
         self.watchdog = 40          # None = no script
@@ -52,15 +53,15 @@ class FakePlug:
             self.lost_replies -= 1
             raise TimeoutError
         reply = json.dumps(self.answer(command, payload))
+        copies = [self.last_reply] if self.repeat_replies and self.last_reply else []
+        self.last_reply = reply
         for wanted, callback in list(self.subscribers):
             if wanted == "stat/plug/+":
-                callback(SimpleNamespace(payload=reply))
+                for payload in (*copies, reply):
+                    callback(SimpleNamespace(payload=payload))
 
     def answer(self, command, payload):
         if command.startswith("RuleTimer"):
-            if self.wrong_replies:
-                self.wrong_replies -= 1
-                return {f"T{n}": 77 for n in self.timers}
             self.timers[int(command[-1])] = int(payload)
             return {f"T{n}": v for n, v in self.timers.items()}
         if command.startswith("Rule"):
@@ -135,18 +136,17 @@ async def test_rule_is_set_up_and_timers_run_only_while_shed(hass, freezer, plug
     assert plug.subscribers == []
 
 
-@pytest.mark.parametrize("wrong, stopped", [(1, True), (2, False)])
-async def test_wrong_timer_reply_is_repeated_once(hass, freezer, plug, caplog, wrong, stopped):
+async def test_outdated_copy_of_a_reply_is_ignored(hass, freezer, plug, caplog):
+    """Tasmota answers twice right after switching; the copy comes too late."""
     entry, monitor, t = await start(hass, freezer, plug)
     await monitor.async_set_operating_mode("active")
     await drive(hass, freezer, t, 90)
-    assert plug.timers[7] == 600
-    plug.wrong_replies = wrong
+    assert plug.timers[7] == 600 and plug.timers[8] == 1920
+    plug.repeat_replies = True
     hass.states.async_set(SW[0], "on")
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert (plug.timers[7] == plug.timers[8] == 0) is stopped
-    assert "unexpected reply" in caplog.text
-    assert ("could not stop the fallback timers" in caplog.text) is not stopped
+    assert plug.timers[7] == plug.timers[8] == 0
+    assert "could not stop the fallback timers" not in caplog.text
 
 
 async def test_not_shed_if_the_plug_does_not_confirm(hass, freezer, plug):

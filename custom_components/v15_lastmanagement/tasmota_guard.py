@@ -15,7 +15,6 @@ _LOGGER = logging.getLogger(__name__)
 REPLY_TIMEOUT_S = 4
 CONTACT_ATTEMPTS = 3      # HA subscribes with a delay: the first reply may get lost
 DISCOVERY_TIMEOUT_S = 5
-TIMER_ATTEMPTS = 2        # a reply with a wrong value was seen once in practice
 # Only reads the file on the device: does the start script switch relays?
 SCRIPT_CHECK = ('import string;var f=open("/autoexec.be");var s=f.read();f.close();'
                 'return string.find(s,"set_power")>=0||string.find(string.tolower(s),"power")>=0')
@@ -110,21 +109,29 @@ class TasmotaGuard:
             return
         if not isinstance(data, dict):
             return
-        key, future = self._waiting
+        key, future, accept = self._waiting
         if future.done():
             return
         if logic.get_ci(data, key) is not None:
+            if accept is not None and not accept(logic.get_ci(data, key)):
+                _LOGGER.debug("V15 ignored an outdated reply of %s: %s", self.switch, data)
+                return
             future.set_result(data)
         elif str(data.get("Command", "")).lower() in ("unknown", "error"):
             future.set_result({})             # the device does not know this command
 
-    async def _command(self, command, payload="", key=None):
-        """Send one command; its reply, {} if unknown, None without an answer."""
+    async def _command(self, command, payload="", key=None, accept=None):
+        """Send one command; its reply, {} if unknown, None without an answer.
+
+        accept: only take a reply with this value. Right after switching, Tasmota
+        may answer twice; the second copy then arrives while the next command
+        waits and still holds the old value of that timer.
+        """
         async with self._lock:
             if self._command_topic is None:
                 return None
             future = self.hass.loop.create_future()
-            self._waiting = (key or command, future)
+            self._waiting = (key or command, future, accept)
             try:
                 await mqtt.async_publish(self.hass, self._command_topic + command, payload, 1, False)
                 return await asyncio.wait_for(future, REPLY_TIMEOUT_S)
@@ -232,16 +239,11 @@ class TasmotaGuard:
             commands.append(f"RuleTimer{self.plan['limit']} {limit_s}")
         for command in commands:
             name, value = command.split()
-            for _ in range(TIMER_ATTEMPTS):
-                reply = await self._command(name, value, key=f"T{name[-1]}")
-                left = logic.get_ci(reply, f"T{name[-1]}")
-                if isinstance(left, int) and int(value) - 10 <= left <= int(value):
-                    break
-                if reply is None:
-                    return False              # no answer: do not wait a second time
-                _LOGGER.warning("V15 got an unexpected reply of %s to %s: %s",
-                                self.switch, command, reply)
-            else:
+            wanted = int(value)
+            if not await self._command(
+                    name, value, key=f"T{name[-1]}",
+                    accept=lambda left, wanted=wanted: (
+                        isinstance(left, int) and wanted - 10 <= left <= wanted)):
                 return False
         return True
 
