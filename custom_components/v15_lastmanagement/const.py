@@ -10,6 +10,13 @@ DEFAULT_LIMIT = 5.0
 DEFAULT_RESERVE = 0.5
 DEFAULT_STALE = 120
 
+# Which power V15 assumes for the rest of the quarter-hour (switch loads only).
+CONF_FORECAST_MODEL = "forecast_model"
+FORECAST_CURRENT = "current"  # the present reading stays unchanged
+FORECAST_TREND = "trend"      # the average of the last TREND_SECONDS
+FORECAST_MODELS = (FORECAST_CURRENT, FORECAST_TREND)
+TREND_SECONDS = 180
+
 # Restoration is opt-in, disabled for existing entries until configured.
 CONF_RESTORE = "auto_restore"
 CONF_RESTORE_POWERS = "restore_load_watts"

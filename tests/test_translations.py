@@ -14,7 +14,7 @@ FIELDS = {
     "network_costs_configured", "dynamic_load_selection",
 }
 # Options: loads are config subentries; the threshold moved to the main form.
-OPTION_FIELDS = (FIELDS - {"load_switches"}) | {"load_minimum_watts"}
+OPTION_FIELDS = (FIELDS - {"load_switches"}) | {"load_minimum_watts", "forecast_model"}
 
 
 class TestFlowTranslations(unittest.TestCase):

@@ -118,5 +118,55 @@ class TestRequiredReduction(unittest.TestCase):
                 500, elapsed, 6800, 5, 0.5)["required_w"])
 
 
+class TestTrendAverage(unittest.TestCase):
+    def feed(self, trend, start, seconds, watts, step=5):
+        for t in range(start, start + seconds, step):
+            trend.add(t, watts)
+        return start + seconds
+
+    def test_first_reading_and_constant_power(self):
+        trend = module.TrendAverage(180)
+        self.assertIsNone(trend.value())
+        trend.add(0, 1500)
+        self.assertEqual(trend.value(), 1500)
+        self.feed(trend, 5, 600, 1500)
+        self.assertAlmostEqual(trend.value(), 1500)
+
+    def test_rise_is_followed_after_the_window(self):
+        trend = module.TrendAverage(180)
+        t = self.feed(trend, 0, 300, 1000)
+        t = self.feed(trend, t, 90, 4000)
+        self.assertTrue(2300 < trend.value() < 2600)
+        self.feed(trend, t, 100, 4000)
+        self.assertAlmostEqual(trend.value(), 4000)
+
+    def test_gap_missing_value_and_export(self):
+        trend = module.TrendAverage(180)
+        t = self.feed(trend, 0, 100, 4000)
+        trend.add(t + 60, 500)
+        self.assertEqual(trend.value(), 500)
+        trend.add(t + 65, None)
+        self.assertIsNone(trend.value())
+        self.feed(trend, t + 70, 60, -3000)
+        self.assertEqual(trend.value(), 0)
+
+    def test_own_switching_drops_old_readings(self):
+        trend = module.TrendAverage(180)
+        t = self.feed(trend, 0, 200, 9000)
+        trend.switched(t, off=True)
+        trend.add(t, 9000)          # meter not updated yet
+        self.assertEqual(trend.value(), 9000)
+        trend.add(t + 5, 3000)
+        self.assertEqual(trend.value(), 3000)
+
+    def test_forecast_changes_only_the_projection(self):
+        now = module.calculate(100, 300, 9000, 5, .5)
+        trend = module.calculate(100, 300, 9000, 5, .5, forecast_w=3000)
+        self.assertTrue(now["at_risk"])
+        self.assertFalse(trend["at_risk"])
+        self.assertEqual(now["budget_kw"], trend["budget_kw"])
+        self.assertEqual(now["measured_kw"], trend["measured_kw"])
+
+
 if __name__ == '__main__':
     unittest.main()

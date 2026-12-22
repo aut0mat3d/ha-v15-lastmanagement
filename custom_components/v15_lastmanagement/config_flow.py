@@ -30,6 +30,7 @@ from .const import (
     CONF_RESTART_LIVE, CONF_RESTART_PV,
     CONF_COST_CONFIGURED, CONF_COST_MODE, CONF_COST_REGION,
     CONF_COST_FIRST, CONF_COST_HIGHER, CONF_COST_MINIMUM,
+    CONF_FORECAST_MODEL, FORECAST_CURRENT, FORECAST_MODELS,
     CONF_DYNAMIC_LOADS, CONF_LOAD_POWER_SENSORS, CONF_LOAD_MIN_W, DEFAULT_LOAD_MIN_W,
 )
 from .home_connect_support import selectable_pause_buttons, validate_pause_buttons
@@ -73,6 +74,12 @@ def schema(values=None, hass=None, include_loads=True):
             vol.All(vol.Coerce(float), vol.Range(min=0.2, max=100)),
         vol.Required(CONF_RESERVE, default=values.get(CONF_RESERVE, DEFAULT_RESERVE)):
             vol.All(vol.Coerce(float), vol.Range(min=0, max=20)),
+        **({} if include_loads else {
+            vol.Required(CONF_FORECAST_MODEL,
+                         default=values.get(CONF_FORECAST_MODEL, FORECAST_CURRENT)):
+                SelectSelector(SelectSelectorConfig(
+                    options=list(FORECAST_MODELS), mode=SelectSelectorMode.LIST,
+                    translation_key=CONF_FORECAST_MODEL))}),
         vol.Required(CONF_REVERSED, default=values.get(CONF_REVERSED, False)): bool,
         vol.Required(CONF_STALE, default=values.get(CONF_STALE, DEFAULT_STALE)):
             vol.All(vol.Coerce(int), vol.Range(min=15, max=3600)),

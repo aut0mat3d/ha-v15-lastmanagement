@@ -175,6 +175,7 @@
           "grid_sensor": "Grid power sensor",
           "limit_kw": "15-minute average demand threshold (kW)",
           "reserve_kw": "Safety reserve (kW)",
+          "forecast_model": "Forecast for the rest of the quarter-hour",
           "reverse_sign": "Reverse grid sensor sign",
           "stale_seconds": "Maximum age of a measurement (seconds)",
           "auto_restore": "Automatically switch previously shed loads back on",
@@ -194,6 +195,7 @@
           "grid_sensor": "Current grid power sensor, in W or kW. Positive values should normally indicate grid import.",
           "limit_kw": "Target maximum average grid import during each fixed 15-minute interval starting at :00, :15, :30 or :45.",
           "reserve_kw": "Safety headroom below the threshold. For example, 5.0 kW limit minus 0.5 kW reserve gives a 4.5 kW target.",
+          "forecast_model": "The power V15 assumes until the end of the quarter-hour.\n**Current power** (default): warns earliest, also for short peaks such as a kettle.\n**Trend:** average of the last 3 minutes. Fewer unnecessary switch-offs, but a later warning after a sudden rise. Allow for a little more safety reserve.\nApplies to loads with a switch. Wallbox (evcc), Home Connect and PV start always use the current power. Both forecasts are available as sensors for comparison.",
           "reverse_sign": "Enable only if your sensor reports grid import as a negative value.",
           "stale_seconds": "Older measurements are treated as invalid. V15 does not switch any loads when measurements are invalid.",
           "auto_restore": "Only loads that V15 itself switched off in this run can be restored after sufficient power headroom. Live control must also be enabled separately.",
@@ -559,6 +561,12 @@
       "options": {
         "simple": "Simple (shedding = doing without)",
         "deferrable": "Deferrable (shedding = postponing) 🔋"
+      }
+    },
+    "forecast_model": {
+      "options": {
+        "current": "Current power",
+        "trend": "Trend (average of the last 3 minutes)"
       }
     }
   },

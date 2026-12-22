@@ -9,6 +9,8 @@ FIELDS = {
     "grid_kw": ("V15 Netzleistung", "kW", "power"),
     "measured_kw": ("V15 Durchschnitt bisher", "kW", "power"),
     "projected_kw": ("V15 Prognose", "kW", "power"),
+    "projected_current_kw": ("V15 Prognose aktuelle Leistung", "kW", "power"),
+    "projected_trend_kw": ("V15 Prognose Trend", "kW", "power"),
     "budget_kw": ("V15 Restbudget", "kW", "power"),
     "energy_kwh": ("V15 Netzbezug Viertelstunde", "kWh", "energy"),
     "coverage_percent": ("V15 Messabdeckung", "%", None),
@@ -149,6 +151,8 @@ class V15LastCompletedQuarterSensor(SensorEntity):
             "measurement_coverage_percent": snapshot.get("measurement_coverage_percent"),
             "energy_kwh": snapshot.get("energy_kwh"),
             "status": snapshot.get("status", "missing_period"),
+            # Seconds until each forecast first warned; None = no warning.
+            "first_warning_s": snapshot.get("first_warning_s"),
             "estimate_only": True,
         }
 

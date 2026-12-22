@@ -887,3 +887,55 @@ async def test_minimum_shed_power_form_errors(hass: HomeAssistant):
         "shed_watts": 2000, "minimum_shed_watts": 300, "fallback": {"non_critical": True}})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"]["minimum_shed_watts"] == 300
+
+
+async def setup_forecast(hass, freezer, model):
+    from datetime import datetime, timezone
+    start = datetime(2026, 12, 21, 21, 0, 2, tzinfo=timezone.utc)
+    freezer.move_to(start)
+    entry = await setup_legacy(hass)
+    if model is not None:
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "forecast_model": model})
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    lab_switch_services(hass)
+    await monitor.async_set_operating_mode("active")
+    return entry, monitor, start
+
+
+@pytest.mark.parametrize(("model", "expected"), [(None, "off"), ("current", "off"), ("trend", "on")])
+async def test_forecast_model_short_peak(hass: HomeAssistant, freezer, model, expected):
+    """A one-minute peak sheds with the current-power model (default) only.
+    Both forecasts are recorded for the finished quarter-hour."""
+    entry, monitor, start = await setup_forecast(hass, freezer, model)
+    assert monitor.forecast_model == (model or "current")
+    t = await drive(hass, freezer, start, 120, grid="1000")
+    t = await drive(hass, freezer, t, 60, grid="9000")
+    assert hass.states.get(SW[0]).state == expected
+    assert monitor.data["projected_current_kw"] > 7
+    if model == "trend":
+        assert monitor.data["projected_trend_kw"] < 4.5
+        assert monitor.data["projected_kw"] == monitor.data["projected_trend_kw"]
+    await drive(hass, freezer, t, 730, grid="1000")
+    warnings = monitor.last_completed_quarter["first_warning_s"]
+    assert 115 <= warnings["current"] <= 130
+    if model == "trend":
+        assert warnings["trend"] is None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_trend_does_not_shed_a_second_load_for_the_first(hass: HomeAssistant, freezer):
+    """After shedding, the average must not still contain the shed load."""
+    entry, monitor, t = await setup_forecast(hass, freezer, "trend")
+    for _ in range(20):
+        t = await drive(hass, freezer, t, 5, grid="9000")
+        if hass.states.get(SW[0]).state == "off":
+            break
+    assert hass.states.get(SW[0]).state == "off"
+    await drive(hass, freezer, t, 120, grid="3000")
+    assert hass.states.get(SW[1]).state == "on"
+    assert monitor.usage[SW[1]].requests == 0
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()

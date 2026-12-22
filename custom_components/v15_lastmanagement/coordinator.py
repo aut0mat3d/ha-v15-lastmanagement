@@ -20,9 +20,10 @@ from .const import (
     CONF_RESTORE_STABLE, CONF_RESTORE_MARGIN,
     DEFAULT_RESTORE, DEFAULT_RESTORE_STABLE,
     DEFAULT_RESTORE_MARGIN,
+    CONF_FORECAST_MODEL, FORECAST_CURRENT, FORECAST_TREND, TREND_SECONDS,
     CONF_DYNAMIC_LOADS, CONF_LOAD_POWER_SENSORS, CONF_LOAD_MIN_W, DEFAULT_LOAD_MIN_W,
 )
-from .math_v15 import quarter_start, calculate, completed_quarter, required_reduction
+from .math_v15 import TrendAverage, quarter_start, calculate, completed_quarter, required_reduction
 from .restore_logic import power_headroom_ok, periods_satisfied
 from .load_power_logic import choose_switch, shedding_capacity
 from .loads import load_settings, min_off_seconds, minimum_shed_watts, CONF_LOAD_DETAILS, CONF_SHED_W, CONF_MAX_OFF_MIN, CONF_DEVICE_FALLBACK, CONF_LIMIT_PRIORITY
@@ -91,6 +92,13 @@ class V15Monitor:
         self.energy_wh = 0.0
         self.coverage_s = 0.0
         self.last_completed_quarter = {}
+        # Both forecasts always run so they can be compared; the option decides
+        # which one sheds switch loads. evcc, Home Connect and PV start keep
+        # the current-power forecast.
+        self.forecast_model = self.config.get(CONF_FORECAST_MODEL, FORECAST_CURRENT)
+        self.trend = TrendAverage(TREND_SECONDS)
+        self._trend_demo = False
+        self.first_warning = {}  # model -> seconds into this quarter-hour
         self.last_shed_time = None
         self.last_restore_time = None
         self.data = {}
@@ -427,6 +435,7 @@ class V15Monitor:
         self.pending_off.pop(entity_id, None)
         if entity_id not in self.managed_off:
             self.managed_off[entity_id] = dt_util.now()
+            self.trend.switched(dt_util.utcnow().timestamp(), off=True)
             self.usage.setdefault(entity_id, LoadUsage()).start_shed(
                 self._shed_rate(entity_id, dt_util.utcnow()))
             self._save_usage()
@@ -617,6 +626,11 @@ class V15Monitor:
                 self.slot, slot, self.energy_wh, self.coverage_s,
                 demo=self.demo_data,
             )
+            if self.last_completed_quarter["status"] == "observed":
+                self.last_completed_quarter["first_warning_s"] = {
+                    model: self.first_warning.get(model)
+                    for model in (FORECAST_CURRENT, FORECAST_TREND)}
+            self.first_warning = {}
             if self.slot is not None and slot == self.slot + timedelta(minutes=15):
                 self.costs.complete_slot(
                     self.slot, slot, self.energy_wh,
@@ -643,13 +657,24 @@ class V15Monitor:
             self.last_w = watts
 
         elapsed = max(0.0, min(900.0, (now - slot).total_seconds()))
-        cal = calculate(self.energy_wh, elapsed, max(0.0, watts or 0.0),
-                        float(self.config[CONF_LIMIT]), float(self.config[CONF_RESERVE]))
+        if self.demo_data != self._trend_demo:  # never mix real and demo readings
+            self._trend_demo = self.demo_data
+            self.trend = TrendAverage(TREND_SECONDS)
+        self.trend.add(now.timestamp(), watts)
+        limits = float(self.config[CONF_LIMIT]), float(self.config[CONF_RESERVE])
+        cal_current = calculate(self.energy_wh, elapsed, max(0.0, watts or 0.0), *limits)
+        cal_trend = calculate(self.energy_wh, elapsed, max(0.0, watts or 0.0), *limits,
+                              forecast_w=self.trend.value())
+        cal = cal_trend if self.forecast_model == FORECAST_TREND else cal_current
         coverage = self.coverage_s / elapsed if elapsed else 0
         trusted = watts is not None and elapsed >= 60 and coverage >= 0.95 and not self.demo_data
         candidate = self._first_on_switch()
         hc_candidate = self.hc.first_running() if candidate is None else None
         risky = watts is not None and cal["at_risk"]
+        if trusted:
+            for model, result in ((FORECAST_CURRENT, cal_current), (FORECAST_TREND, cal_trend)):
+                if result["at_risk"]:
+                    self.first_warning.setdefault(model, round(elapsed))
 
         restore_candidate, restore_status = self._restore_eligible(now, watts, cal, trusted)
         restore_ready = False
@@ -700,6 +725,9 @@ class V15Monitor:
         self.last_candidate = candidate
         self.data = {
             **cal,
+            "projected_current_kw": cal_current["projected_kw"],
+            "projected_trend_kw": cal_trend["projected_kw"],
+            "forecast_model": self.forecast_model,
             "budget_kw": cal["budget_kw"] if trusted else None,
             "trusted_for_control": trusted,
             "shedding_information": self._shedding_information(now, watts, elapsed, trusted),
@@ -729,13 +757,13 @@ class V15Monitor:
         ):
             # A configured switch is shed first; do not adjust evcc and a
             # switch simultaneously based on the same pre-action grid reading.
-            self.evcc._preview(trusted, cal, watts)
+            self.evcc._preview(trusted, cal_current, watts)
             if self.evcc.enabled:
                 self.evcc.status = "Warte auf vorrangige Lastabschaltung"
         else:
-            self.evcc.evaluate(now, trusted, cal, watts)
-        self.hc.evaluate(now, watts, cal, trusted, switch_candidate=candidate, switch_restore=restore_candidate)
-        self.pv.evaluate(now, watts, cal, trusted)
+            self.evcc.evaluate(now, trusted, cal_current, watts)
+        self.hc.evaluate(now, watts, cal_current, trusted, switch_candidate=candidate, switch_restore=restore_candidate)
+        self.pv.evaluate(now, watts, cal_current, trusted)
         self.notify()
 
         forced, forced_reason = (
@@ -843,6 +871,7 @@ class V15Monitor:
                 "switch", "turn_on", {"entity_id": entity_id}, blocking=True
             )
             self.last_restore_time = dt_util.now()
+            self.trend.switched(dt_util.utcnow().timestamp(), off=False)
             # Never retry automatically for the same OFF incident. A device
             # that fails to report ON stays off for manual inspection.
             self.managed_off.pop(entity_id, None)
@@ -884,6 +913,7 @@ class V15Monitor:
             await self.hass.services.async_call(
                 "switch", "turn_on", {"entity_id": entity_id}, blocking=True)
             self.last_restore_time = dt_util.now()
+            self.trend.switched(dt_util.utcnow().timestamp(), off=False)
             self.managed_off.pop(entity_id, None)
             self.usage.setdefault(entity_id, LoadUsage()).end_shed()
             self._save_usage()

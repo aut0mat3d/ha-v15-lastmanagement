@@ -1,4 +1,5 @@
 """Pure functions: V15 never substitutes for a certified utility meter."""
+from collections import deque
 from datetime import datetime
 import math
 
@@ -8,22 +9,26 @@ def quarter_start(now: datetime) -> datetime:
     return now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
 
 
-def calculate(energy_wh: float, elapsed_s: float, import_w: float, limit_kw: float, reserve_kw: float) -> dict:
+def calculate(energy_wh: float, elapsed_s: float, import_w: float, limit_kw: float, reserve_kw: float,
+              forecast_w: float | None = None) -> dict:
     """Assume the current import power remains unchanged to the slot end.
+
+    forecast_w replaces the current power in the projection only (trend model).
 
     Integration uses positive import only; exported power never cancels import.
     This is an intentionally conservative simplification, not billing precision.
     """
-    values = (energy_wh, elapsed_s, import_w, limit_kw, reserve_kw)
+    forecast_w = import_w if forecast_w is None else forecast_w
+    values = (energy_wh, elapsed_s, import_w, limit_kw, reserve_kw, forecast_w)
     if not all(math.isfinite(v) for v in values):
         raise ValueError("non-finite input")
     if energy_wh < 0 or limit_kw <= 0 or reserve_kw < 0 or reserve_kw >= limit_kw:
         raise ValueError("invalid energy or limits")
     elapsed_s = max(0.0, min(900.0, elapsed_s))
-    import_w = max(0.0, import_w)
+    forecast_w = max(0.0, forecast_w)
     allowed_wh = (limit_kw - reserve_kw) * 250.0
     remaining_s = max(0.0, 900.0 - elapsed_s)
-    projected_wh = energy_wh + import_w * remaining_s / 3600.0
+    projected_wh = energy_wh + forecast_w * remaining_s / 3600.0
     measured_kw = (energy_wh * 3.6 / elapsed_s) if elapsed_s > 0 else 0.0
     projected_kw = projected_wh / 250.0
     # Raw headroom can become arbitrarily large as the remaining time tends
@@ -38,6 +43,55 @@ def calculate(energy_wh: float, elapsed_s: float, import_w: float, limit_kw: flo
         "budget_kw": round(budget_kw, 3),
         "at_risk": projected_wh > allowed_wh,
     }
+
+
+class TrendAverage:
+    """Time-weighted average import of the last window, across quarter-hours.
+
+    A short peak (kettle) raises it only a little; a lasting rise is followed
+    with a delay. After V15 itself switched a load, the older readings no longer
+    describe the house: they are dropped. Otherwise the average would still
+    contain the shed load and V15 would shed the next one for nothing.
+    """
+
+    def __init__(self, window_s, max_gap_s=30):
+        self.window_s = window_s
+        self.max_gap_s = max_gap_s
+        self.samples = deque()  # (timestamp, watts), each valid until the next
+        self._shed_until = None
+
+    def add(self, now, watts):
+        """watts None = no valid reading: start again."""
+        if watts is None or not math.isfinite(watts):
+            self.samples.clear()
+            return
+        if self.samples and not 0 <= now - self.samples[-1][0] <= self.max_gap_s:
+            self.samples.clear()
+        self.samples.append((now, max(0.0, watts)))
+        while len(self.samples) > 1 and self.samples[1][0] <= now - self.window_s:
+            self.samples.popleft()
+
+    def switched(self, now, off):
+        """V15 switched a load off or on."""
+        self.samples.clear()
+        self._shed_until = now + self.window_s if off else None
+
+    def value(self):
+        if not self.samples:
+            return None
+        now, last = self.samples[-1]
+        start = now - self.window_s
+        total = seconds = 0.0
+        points = list(self.samples)
+        for (begin, watts), (end, _) in zip(points, points[1:]):
+            duration = end - max(begin, start)
+            total += watts * duration
+            seconds += duration
+        average = total / seconds if seconds > 0 else last
+        # The first readings after shedding may still be from before.
+        if self._shed_until is not None and now < self._shed_until:
+            return min(average, last)
+        return average
 
 
 def completed_quarter(start, end, energy_wh, coverage_s, demo=False):

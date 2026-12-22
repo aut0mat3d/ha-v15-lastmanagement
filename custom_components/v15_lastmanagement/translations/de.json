@@ -175,6 +175,7 @@
           "grid_sensor": "Netzleistungssensor",
           "limit_kw": "Grenzwert für den 15-Minuten-Durchschnitt (kW)",
           "reserve_kw": "Sicherheitsreserve (kW)",
+          "forecast_model": "Prognose für die restliche Viertelstunde",
           "reverse_sign": "Vorzeichen des Netzleistungssensors umkehren",
           "stale_seconds": "Maximales Alter eines Messwerts (Sekunden)",
           "auto_restore": "Abgeschaltete Verbraucher automatisch wieder einschalten",
@@ -194,6 +195,7 @@
           "grid_sensor": "Sensor für die aktuelle Netzleistung. Zulässige Einheit: W oder kW. Im Normalfall müssen positive Werte Netzbezug bedeuten.",
           "limit_kw": "Maximal gewünschter Durchschnitt der bezogenen Netzleistung innerhalb einer festen Viertelstunde (00, 15, 30, 45 Minuten).",
           "reserve_kw": "Sicherheitsabstand unterhalb des Grenzwerts. Beispiel: 5,0 kW Grenze minus 0,5 kW Reserve ergibt eine Zielgrenze von 4,5 kW.",
+          "forecast_model": "Welche Leistung V15 bis zum Ende der Viertelstunde annimmt.\n**Aktuelle Leistung** (Standard): warnt am frühesten, auch bei kurzen Spitzen wie einem Wasserkocher.\n**Trend:** Mittelwert der letzten 3 Minuten. Weniger unnötige Abschaltungen, bei einem plötzlichen Anstieg aber eine spätere Warnung. Dann etwas mehr Sicherheitsreserve einplanen.\nGilt für Verbraucher mit Schalter. Wallbox (evcc), Home Connect und PV-Start rechnen immer mit der aktuellen Leistung. Beide Prognosen laufen zum Vergleich als Sensoren mit.",
           "reverse_sign": "Nur einschalten, wenn Dein Messsensor den Netzbezug mit negativen Vorzeichen ausgibt.",
           "stale_seconds": "Ältere Messwerte gelten als ungültig. Bei ungültigen Messwerten darf V15 keine Schalter betätigen.",
           "auto_restore": "Nur Verbraucher, die V15 in diesem Lauf selbst abgeschaltet hat, dürfen nach ausreichender Leistungsreserve automatisch wieder eingeschaltet werden. Die aktive Laststeuerung muss dafür separat eingeschaltet sein.",
@@ -559,6 +561,12 @@
       "options": {
         "simple": "Einfach (Abwerfen = Verzicht)",
         "deferrable": "Nachholend (Abwerfen = Verschieben) 🔋"
+      }
+    },
+    "forecast_model": {
+      "options": {
+        "current": "Aktuelle Leistung",
+        "trend": "Trend (Mittelwert der letzten 3 Minuten)"
       }
     }
   },
