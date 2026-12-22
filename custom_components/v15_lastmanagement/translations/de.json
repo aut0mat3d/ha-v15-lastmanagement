@@ -439,7 +439,7 @@
                 "charge_loss_percent": "Ladeverluste (%)"
               },
               "data_description": {
-                "max_deficit_wh": "Wie viel Energie maximal genutzt werden darf, z. B. 250 Wh einer 512-Wh-Powerstation – der Rest bleibt Reserve.\nWird der Wert erreicht, wird der Verbraucher wieder eingeschaltet.",
+                "max_deficit_wh": "Wie viel Energie maximal genutzt werden darf, z. B. 250 Wh einer 512-Wh-Powerstation – der Rest bleibt Reserve.\nGezählt wird die Energie an der Steckdose. Wandlungsverluste im Speicher (Wechselrichter, Laden) sind nicht enthalten – dafür Reserve einplanen.\nWird der Wert erreicht, wird der Verbraucher wieder eingeschaltet.",
                 "daily_quota_wh": "Abgeworfene Energie pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.",
                 "charge_loss_percent": "Geschätzte Verluste beim Nachladen; Startwert, V15 korrigiert ihn aus den Messungen.\nRichtwerte: Powerstation 25 %, Akku-Lader 15 %, Kühlgerät/Boiler 0 %."
               }
@@ -501,7 +501,7 @@
                 "charge_loss_percent": "Ladeverluste (%)"
               },
               "data_description": {
-                "max_deficit_wh": "Wie viel Energie maximal genutzt werden darf, z. B. 250 Wh einer 512-Wh-Powerstation – der Rest bleibt Reserve.\nWird der Wert erreicht, wird der Verbraucher wieder eingeschaltet.",
+                "max_deficit_wh": "Wie viel Energie maximal genutzt werden darf, z. B. 250 Wh einer 512-Wh-Powerstation – der Rest bleibt Reserve.\nGezählt wird die Energie an der Steckdose. Wandlungsverluste im Speicher (Wechselrichter, Laden) sind nicht enthalten – dafür Reserve einplanen.\nWird der Wert erreicht, wird der Verbraucher wieder eingeschaltet.",
                 "daily_quota_wh": "Abgeworfene Energie pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.",
                 "charge_loss_percent": "Geschätzte Verluste beim Nachladen; Startwert, V15 korrigiert ihn aus den Messungen.\nRichtwerte: Powerstation 25 %, Akku-Lader 15 %, Kühlgerät/Boiler 0 %."
               }
