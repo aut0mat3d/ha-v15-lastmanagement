@@ -21,6 +21,8 @@ gleichzeitiges Eingreifen. Beispiel: maximale Ausschaltzeit in V15 30 min → Ta
 - Werte oben im Skript anpassen (`MAX_OFF_MIN`, `JITTER_MIN`, `CHECK_S`, `RELAY`), Datei als `/autoexec.be` ins
   Dateisystem der Steckdose kopieren (Konsole → Dateisystem verwalten), Steckdose neu starten.
 - Zusätzlich empfohlen: `PowerOnState 1` (nach Stromausfall ein).
+- Zeit einstellen: `V15WatchdogMaxOff <Minuten>` (0 = Wächter aus, max. 1440), dauerhaft gespeichert. V15 kann sie in
+  der Maske des Verbrauchers setzen; `MAX_OFF_MIN` gilt nur, solange nichts gespeichert ist.
 - Befehle: `V15WatchdogStatus`; `V15WatchdogPause <Minuten>` für gewolltes Ausschalten (Abtauen, Reinigen; max. 1440,
   verfällt von selbst und mit jedem Neustart); `V15WatchdogPause 0` beendet die Pause.
 - Arbeitet zeitgesteuert über die Laufzeit des Geräts (kein NTP, kein WLAN nötig, überlaufsicher), prüft das Relais
@@ -56,6 +58,8 @@ simultaneous actions. Example: V15 maximum off time 30 min → Tasmota 40 min (+
 - Requires Tasmota with Berry (ESP32 builds such as `tasmota32`); ESP8266 has no Berry.
 - Adjust the values at the top (`MAX_OFF_MIN`, `JITTER_MIN`, `CHECK_S`, `RELAY`), copy the file as `/autoexec.be` to
   the plug's file system (Console → Manage File system), restart the plug. Also recommended: `PowerOnState 1`.
+- Set the time: `V15WatchdogMaxOff <minutes>` (0 = watchdog off, max. 1440), stored permanently. V15 can set it in the
+  form of the load; `MAX_OFF_MIN` only applies until a value is stored.
 - Commands: `V15WatchdogStatus`; `V15WatchdogPause <minutes>` for intentional off periods (defrosting, cleaning;
   max. 1440, expires by itself and on every restart); `V15WatchdogPause 0` ends the pause.
 - Uptime based (no NTP or Wi-Fi needed, wrap-around safe), polls the relay itself and retries until it is on.
