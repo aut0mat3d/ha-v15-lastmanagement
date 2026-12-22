@@ -28,12 +28,16 @@ Energy account (step 4, deferrable loads): the energy a storage lacks.
   running level x (1 - charging losses).
 * When the storage is back at running level ("full"), the account is 0, and
   the losses of that cycle are measured: 1 - lack / charged, the lack taken
-  at running level without the margin.
-* Once the maximum usable energy was reached, or the rest would not last
-  for the minimum off time, the storage is not shed again before it is
-  full (no hovering at the limit).
+  at running level without the margin. Once measured, the mean of the last
+  three measurements replaces the entered charging losses.
+* The storage need not be full to be shed again: it may be shed while the
+  account leaves room for its minimum off time (at least 5 % of the maximum
+  usable energy). This room is also the dead band after a forced restore at
+  the limit, so it cannot hover there.
 The maximum usable energy is checked against the account, so a storage shed
-again while still recharging keeps its remaining lack.
+again while still recharging keeps its remaining lack. The account and the
+maximum usable energy are energy at the socket; losses inside the storage
+are the user's reserve.
 """
 from datetime import datetime
 import math
@@ -56,6 +60,9 @@ BLOCK_ENERGY = "energy"  # storage still lacks too much energy
 RESTORE_MAX_OFF = "max_off"
 RESTORE_QUOTA = "quota"
 RESTORE_MAX_ENERGY = "max_energy"
+
+LOSS_HISTORY = 3          # measured charging losses averaged
+MIN_ROOM_SHARE = 0.05     # room needed to shed a storage: at least 5 % of its usable energy
 
 
 def _number(value):
@@ -93,8 +100,7 @@ class LoadUsage:
         self.account_wh = 0.0                  # energy a storage lacks (not reset at midnight)
         self.cycle_lack_wh = 0.0               # since the last "full", for the measured losses
         self.cycle_charged_wh = 0.0
-        self.measured_loss_pct = None
-        self.wait_full = False                 # max usable energy was reached: not before full
+        self.loss_history = []                 # measured charging losses (%), newest last
         self._off_at = None
 
     def to_dict(self):
@@ -104,8 +110,7 @@ class LoadUsage:
                 "account_wh": round(self.account_wh, 1),
                 "cycle_lack_wh": round(self.cycle_lack_wh, 1),
                 "cycle_charged_wh": round(self.cycle_charged_wh, 1),
-                "measured_loss_pct": self.measured_loss_pct,
-                "wait_full": self.wait_full,
+                "loss_history": list(self.loss_history),
                 "on_since": self.on_since.isoformat() if self.on_since else None,
                 "seen": self.seen.isoformat() if self.seen else None}
 
@@ -122,9 +127,11 @@ class LoadUsage:
         for key in ("account_wh", "cycle_lack_wh", "cycle_charged_wh"):
             value = _number(data.get(key))
             setattr(usage, key, value or 0.0)
-        usage.wait_full = bool(data.get("wait_full"))
-        usage.measured_loss_pct = data.get("measured_loss_pct") if isinstance(
-            data.get("measured_loss_pct"), (int, float)) else None
+        history = data.get("loss_history")
+        if not isinstance(history, list):  # 1st version kept only the last value
+            history = [data.get("measured_loss_pct")]
+        usage.loss_history = [float(v) for v in history
+                              if isinstance(v, (int, float)) and 0 <= v <= 60][-LOSS_HISTORY:]
         try:
             if data.get("seen"):
                 usage.seen = datetime.fromisoformat(data["seen"])
@@ -133,6 +140,13 @@ class LoadUsage:
         except (TypeError, ValueError):
             usage.on_since = usage.seen = None
         return usage
+
+    @property
+    def measured_loss_pct(self):
+        """Mean of the last measured charging losses (%), or None."""
+        if not self.loss_history:
+            return None
+        return round(sum(self.loss_history) / len(self.loss_history), 1)
 
     def observe_switch(self, now, switch_on, last_changed):
         """Keep "on since" across short off blips and HA restarts.
@@ -191,7 +205,10 @@ class LoadUsage:
         self.rate_w = None
 
 
-def loss_share(details):
+def loss_share(details, usage=None):
+    """Charging losses as a share: measured if known, else the entered value."""
+    if usage is not None and usage.measured_loss_pct is not None:
+        return min(0.6, max(0.0, usage.measured_loss_pct / 100))
     value = (details or {}).get(CONF_LOSS_PCT, DEFAULT_LOSS_PCT)
     try:
         value = float(value)
@@ -218,15 +235,14 @@ def update_account(usage, details, seconds, *, switch_off, rate_w, catching_up,
         if usage.cycle_lack_wh >= 20 and usage.cycle_charged_wh > usage.cycle_lack_wh * 0.5:
             loss = 1 - usage.cycle_lack_wh / usage.cycle_charged_wh
             if 0 <= loss <= 0.6:
-                usage.measured_loss_pct = round(loss * 100, 1)
+                usage.loss_history = (usage.loss_history + [round(loss * 100, 1)])[-LOSS_HISTORY:]
                 measured = True
         usage.account_wh = usage.cycle_lack_wh = usage.cycle_charged_wh = 0.0
-        usage.wait_full = False
         return measured
     if catching_up and power_w is not None and base_w is not None and power_w > base_w:
         charged = (power_w - base_w) * seconds / 3600
         usage.cycle_charged_wh += charged
-        usage.account_wh = max(0.0, usage.account_wh - charged * (1 - loss_share(details)))
+        usage.account_wh = max(0.0, usage.account_wh - charged * (1 - loss_share(details, usage)))
     return False
 
 
@@ -242,12 +258,10 @@ def shed_block(details, usage, on_for_s, rate_w):
     min_off_s = min_off_seconds(details)
     if is_deferrable(details):
         max_energy = _number(details.get(CONF_MAX_DEFICIT_WH))
-        if max_energy is not None and (
-                usage.wait_full
-                or usage.account_wh + (rate_w or 0) * min_off_s / 3600 > max_energy):
-            # At (or next to) the limit: not shed again before it is full.
-            usage.wait_full = True
-            return BLOCK_ENERGY
+        if max_energy is not None:
+            room = max((rate_w or 0) * min_off_s / 3600, max_energy * MIN_ROOM_SHARE)
+            if usage.account_wh + room > max_energy:
+                return BLOCK_ENERGY
         quota_wh = _number(details.get(CONF_QUOTA_WH))
         if quota_wh is not None:
             needed = (rate_w or 0) * min_off_s / 3600
@@ -269,7 +283,6 @@ def forced_restore(details, usage):
     if is_deferrable(details):
         max_energy = _number(details.get(CONF_MAX_DEFICIT_WH))
         if max_energy and usage.account_wh >= max_energy:
-            usage.wait_full = True  # not shed again before it is full
             return RESTORE_MAX_ENERGY
         quota_wh = _number(details.get(CONF_QUOTA_WH))
         if quota_wh and usage.shed_wh >= quota_wh:
@@ -292,6 +305,8 @@ def remaining(details, usage):
         result["shed_wh_today"] = round(usage.shed_wh, 1)
         result["account_wh"] = round(usage.account_wh, 1)
         result["measured_loss_pct"] = usage.measured_loss_pct
+        result["loss_pct"] = round(loss_share(details, usage) * 100, 1)
+        result["loss_source"] = "learned" if usage.measured_loss_pct is not None else "entered"
         max_energy = _number(details.get(CONF_MAX_DEFICIT_WH))
         if max_energy:
             result["usable_wh_left"] = round(max(0.0, max_energy - usage.account_wh), 1)

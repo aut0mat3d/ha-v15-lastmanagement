@@ -441,7 +441,7 @@
               "data_description": {
                 "max_deficit_wh": "The most energy that may be used, e.g. 250 Wh of a 512 Wh power station – the rest stays reserve.\nCounted is the energy at the socket. Conversion losses inside the storage (inverter, charging) are not included – plan reserve for them.\nWhen the value is reached, the load is switched back on.",
                 "daily_quota_wh": "Shed energy per calendar day. Afterwards the load is not available until the next day.",
-                "charge_loss_percent": "Estimated losses when recharging; a starting value that V15 corrects from measurements.\nTypical: power station 25 %, battery charger 15 %, fridge/water heater 0 %."
+                "charge_loss_percent": "Estimated losses when recharging (starting value).\nAfter the first full charge V15 uses the measured value (mean of the last 3 charges).\nTypical: power station 25 %, battery charger 15 %, fridge/water heater 0 %."
               }
             },
             "fallback": {
@@ -503,7 +503,7 @@
               "data_description": {
                 "max_deficit_wh": "The most energy that may be used, e.g. 250 Wh of a 512 Wh power station – the rest stays reserve.\nCounted is the energy at the socket. Conversion losses inside the storage (inverter, charging) are not included – plan reserve for them.\nWhen the value is reached, the load is switched back on.",
                 "daily_quota_wh": "Shed energy per calendar day. Afterwards the load is not available until the next day.",
-                "charge_loss_percent": "Estimated losses when recharging; a starting value that V15 corrects from measurements.\nTypical: power station 25 %, battery charger 15 %, fridge/water heater 0 %."
+                "charge_loss_percent": "Estimated losses when recharging (starting value).\nAfter the first full charge V15 uses the measured value (mean of the last 3 charges).\nTypical: power station 25 %, battery charger 15 %, fridge/water heater 0 %."
               }
             },
             "fallback": {

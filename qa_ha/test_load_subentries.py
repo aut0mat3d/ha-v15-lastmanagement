@@ -757,6 +757,8 @@ async def test_step4_energy_account_cycle(hass: HomeAssistant, freezer):
     assert 25 < usage.measured_loss_pct < 40   # 1 - 33.3 (100 W x 20 min) / 50
     overview = monitor.load_overview()[SW[0]]
     assert overview["usable_wh_left"] == 250
+    assert overview["loss_source"] == "learned"   # replaces the entered 25 %
+    assert overview["loss_pct"] == usage.measured_loss_pct
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 

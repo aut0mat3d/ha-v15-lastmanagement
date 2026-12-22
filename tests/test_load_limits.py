@@ -179,11 +179,12 @@ class TestEnergyAccount(unittest.TestCase):
         self.assertEqual(limits.forced_restore({**STATION, "max_off_minutes": 0}, usage), "max_energy")
         # ... and not while it lacks too much
         self.assertEqual(limits.shed_block(STATION, usage, 3600, 110), "energy")
-        # after reaching the limit: not before it is full, even if it lacks less
-        self.account(usage, 10 * 60, catching_up=True, power_w=390.0)
-        self.assertLess(usage.account_wh, 220)
+        # after reaching the limit it need not be full: room for the minimum
+        # off time (at least 5 % = 12.5 Wh) is enough - the dead band
+        self.account(usage, 60, catching_up=True, power_w=390.0)   # ~3.6 Wh back
         self.assertEqual(limits.shed_block(STATION, usage, 3600, 110), "energy")
-        self.account(usage, 60, full=True)
+        self.account(usage, 4 * 60, catching_up=True, power_w=390.0)
+        self.assertLess(usage.account_wh, 250 - 12.5)
         self.assertIsNone(limits.shed_block(STATION, usage, 3600, 110))
 
     def test_simple_loads_have_no_account(self):
@@ -202,12 +203,67 @@ class TestEnergyAccount(unittest.TestCase):
 
 
 class TestNearTheLimit(unittest.TestCase):
-    def test_switched_on_by_others_just_below_the_limit_waits_until_full(self):
+    def test_room_for_the_minimum_off_time(self):
         usage = limits.LoadUsage()
-        usage.account_wh = 247.0                     # Berry switched it on at 247 Wh (+3.9 > 250)
+        long_off = {**STATION, "min_off_minutes": 15}
+        usage.account_wh = 225.0                     # 117 W x 15 min = 29 Wh needed
+        self.assertEqual(limits.shed_block(long_off, usage, 180, 117), "energy")
+        usage.account_wh = 220.0
+        self.assertIsNone(limits.shed_block(long_off, usage, 180, 117))
+
+    def test_without_minimum_off_time_five_percent_room(self):
+        usage = limits.LoadUsage()
+        no_min_off = {**STATION, "min_off_minutes": 0}
+        usage.account_wh = 240.0                     # Berry switched it on at 240 Wh
+        self.assertEqual(limits.shed_block(no_min_off, usage, 180, 117), "energy")
+        usage.account_wh = 237.4
+        self.assertIsNone(limits.shed_block(no_min_off, usage, 180, 117))
+
+    def test_no_hovering_after_forced_restore(self):
+        """Forced on at the limit: shed again only after room for min. off."""
+        usage = limits.LoadUsage()
+        usage.account_wh = 250.0
+        self.assertEqual(limits.forced_restore({**STATION, "max_off_minutes": 0}, usage), "max_energy")
+        for _ in range(3):                           # 3 min recharging at 390 W
+            limits.update_account(usage, STATION, 60, switch_off=False, rate_w=None,
+                                  catching_up=True, power_w=390, base_w=100, full=False)
         self.assertEqual(limits.shed_block(STATION, usage, 180, 117), "energy")
-        usage.account_wh = 230.0                     # recharged a little
-        self.assertEqual(limits.shed_block(STATION, usage, 180, 117), "energy")
-        limits.update_account(usage, STATION, 60, switch_off=False, rate_w=None,
-                              catching_up=False, power_w=100, base_w=100, full=True)
-        self.assertIsNone(limits.shed_block(STATION, usage, 180, 117))
+
+
+class TestLearnedLosses(unittest.TestCase):
+    def cycle(self, usage, lack_min, charged_wh):
+        for _ in range(lack_min):
+            limits.update_account(usage, STATION, 60, switch_off=True, rate_w=110,
+                                  catching_up=False, power_w=None, base_w=100, full=False)
+        usage.cycle_charged_wh = charged_wh
+        return limits.update_account(usage, STATION, 60, switch_off=False, rate_w=None,
+                                     catching_up=False, power_w=100, base_w=100, full=True)
+
+    def test_entered_until_measured_then_mean_of_last_three(self):
+        usage = limits.LoadUsage()
+        self.assertEqual(limits.loss_share(STATION, usage), 0.25)
+        self.assertEqual(limits.remaining(STATION, usage)["loss_source"], "entered")
+        self.assertTrue(self.cycle(usage, 60, 125))       # 100 / 125 -> 20 %
+        self.assertAlmostEqual(limits.loss_share(STATION, usage), 0.20)
+        self.assertEqual(limits.remaining(STATION, usage)["loss_source"], "learned")
+        self.cycle(usage, 60, 160)                        # 37.5 %
+        self.cycle(usage, 60, 125)                        # 20 %
+        self.cycle(usage, 60, 160)                        # 37.5 % (first one drops out)
+        self.assertEqual(usage.loss_history, [37.5, 20.0, 37.5])
+        self.assertAlmostEqual(usage.measured_loss_pct, 31.7)
+        self.assertEqual(limits.remaining(STATION, usage)["loss_pct"], 31.7)
+
+    def test_learned_losses_shrink_the_account_slower(self):
+        usage = limits.LoadUsage()
+        usage.loss_history = [40.0]
+        usage.account_wh = 100.0
+        limits.update_account(usage, STATION, 3600, switch_off=False, rate_w=None,
+                              catching_up=True, power_w=200, base_w=100, full=False)
+        self.assertAlmostEqual(usage.account_wh, 40.0)    # 100 Wh charged x 0.6
+
+    def test_first_version_value_is_taken_over(self):
+        usage = limits.LoadUsage.from_dict({"measured_loss_pct": 38.0, "wait_full": True})
+        self.assertEqual(usage.loss_history, [38.0])
+        self.assertNotIn("wait_full", usage.to_dict())
+        self.assertEqual(limits.LoadUsage.from_dict({"loss_history": [10, "x", 99, 30]}).loss_history,
+                         [10.0, 30.0])
