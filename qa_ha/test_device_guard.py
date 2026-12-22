@@ -193,3 +193,18 @@ async def test_switched_on_by_someone_else_twice(hass, freezer, plug):
         await hass.async_block_till_done(wait_background_tasks=True)
         assert ("guard_foreign_on" in issues(hass)) is expected
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_plug_that_answers_late_and_one_that_never_does(hass, freezer, plug):
+    plug.online = False
+    entry, monitor, t = await start(hass, freezer, plug)
+    guard = monitor.guards[SW[0]]
+    assert guard.status == "unreachable" and issues(hass) == {}   # MQTT may just be starting
+    t = await drive(hass, freezer, t, 340)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert set(issues(hass)) == {"guard_unreachable"}
+    plug.online = True
+    await drive(hass, freezer, t, 310)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert guard.ready and issues(hass) == {}
+    assert await hass.config_entries.async_unload(entry.entry_id)

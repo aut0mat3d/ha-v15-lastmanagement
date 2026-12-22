@@ -15,7 +15,10 @@ _LOGGER = logging.getLogger(__name__)
 
 CHECK_INTERVAL = timedelta(hours=24)
 RETRY_INTERVAL = timedelta(minutes=5)   # while the fallback does not work
-UNREACHABLE_CHECKS = 2                  # a plug that is just starting is no problem
+# No answer, e.g. MQTT or the plug is just starting: ask often at first and
+# report only after these checks (5 min).
+START_INTERVAL = timedelta(seconds=30)
+UNREACHABLE_CHECKS = 10
 FOREIGN_ON_COUNT = 2                    # within 24 h
 STATUS_ISSUES = (logic.STATUS_NO_SLOT, logic.STATUS_FAILED, logic.STATUS_UNREACHABLE)
 
@@ -52,7 +55,12 @@ class GuardRunner:
                 if guard.renewed is None or (now - guard.renewed).total_seconds() >= logic.RENEW_S:
                     self._start(switch, guard.async_renew())
                 continue
-            pause = CHECK_INTERVAL if guard.ready or guard.status == logic.STATUS_UNSUPPORTED else RETRY_INTERVAL
+            if guard.ready or guard.status == logic.STATUS_UNSUPPORTED:
+                pause = CHECK_INTERVAL
+            elif 0 < guard.failures < UNREACHABLE_CHECKS:
+                pause = START_INTERVAL
+            else:
+                pause = RETRY_INTERVAL
             if guard.checked is None or now - guard.checked >= pause:
                 self._start(switch, self._check(switch, guard))
 

@@ -236,7 +236,9 @@ class TasmotaGuard:
         the load must stay on."""
         if not self.ready or not await self._set_timers(
                 logic.LEASE_S, logic.limit_seconds(self.max_off_min)):
-            self.status = logic.STATUS_UNREACHABLE if self.ready else self.status
+            if self.ready:
+                self.status = logic.STATUS_UNREACHABLE
+                self.failures = 1
             return False
         self.armed = True
         self.renewed = dt_util.utcnow()
