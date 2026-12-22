@@ -261,6 +261,25 @@ class TestEffectivePowers(unittest.TestCase):
         eff = learning.effective_powers(load, partial)
         self.assertEqual((eff["restore_w"], eff["restore_source"]), (144.0, "provisional"))
 
+    def test_empty_restore_power_means_entered_shed_power(self):
+        """Dishwasher 2026-12-22: 2 kW entered, only 60 W measured so far."""
+        load = {"power_sensor": "sensor.d", "shed_watts": 2000,
+                "shed_from_measurement": True, "restore_from_measurement": True}
+        eff = learning.effective_powers(load, {"highest_w": 60.0})
+        self.assertEqual((eff["restore_w"], eff["restore_source"]), (2000, "entered"))
+        # Also while the running power is learned but the catch-up power is not.
+        eff = learning.effective_powers(load, {"median_w": 60.0, "p95_w": 80.0, "highest_w": 90.0})
+        self.assertEqual((eff["shed_w"], eff["restore_w"]), (60.0, 2000))
+
+    def test_minimum_shed_power_bounds_learned_values(self):
+        load = {"power_sensor": "sensor.d", "shed_watts": 2000, "minimum_shed_watts": 200,
+                "shed_from_measurement": True, "restore_from_measurement": True}
+        low = {"median_w": 60.0, "p95_w": 90.0, "highest_w": 90.0, "catch_up_w": 60.0}
+        eff = learning.effective_powers(load, low)
+        self.assertEqual((eff["shed_w"], eff["restore_w"]), (2000, 2000))
+        eff = learning.effective_powers(load, {**low, "median_w": 1950.0, "catch_up_w": 2100.0})
+        self.assertEqual((eff["shed_w"], eff["restore_w"]), (1950.0, 2100.0))
+
     def test_measured_catch_up_above_entry_wins_before_learned(self):
         # Powerstation 2026-12-21: entered 240 W, one recharge measured 393 W.
         load = {"power_sensor": "sensor.ps", "shed_watts": 100, "restore_watts": 240,

@@ -38,7 +38,12 @@ Safety rules (see ``effective_powers``):
 * a learned value is used only once enough plausible data exists,
 * until the catch-up power is learned, the higher of the entered restore
   power and the highest plausible minute average seen so far (running or
-  catching up) is used (conservative),
+  catching up) is used (conservative); an empty restore power means the
+  entered shedding power here too (a dishwasher seen only at 60 W so far
+  still comes back with 2 kW),
+* a load with a minimum power for shedding was shed at that power or more
+  and resumes there: a lower learned running power is not used, and it is
+  never restored with less than its shedding power,
 * without an entered or learned value a load that asks for measurement is
   in its learning phase and is neither shed nor restored.
 """
@@ -365,11 +370,12 @@ def effective_powers(load, learned):
     learned = learned or {}
     entered_shed = valid(load.get("shed_watts"))
     entered_restore = valid(load.get("restore_watts"))
+    minimum = valid(load.get("minimum_shed_watts"))
 
     shed, shed_source = entered_shed, SOURCE_ENTERED if entered_shed else None
     if has_sensor and load.get("shed_from_measurement"):
         median = valid(learned.get("median_w"))
-        if median is not None:
+        if median is not None and median >= (minimum or 0):
             shed, shed_source = median, SOURCE_LEARNED
 
     restore, restore_source = None, None
@@ -378,11 +384,11 @@ def effective_powers(load, learned):
         highest = valid(learned.get("highest_w"))
         if catch_up is not None:
             restore, restore_source = catch_up, SOURCE_LEARNED
-        elif highest is not None and (entered_restore is None or highest > entered_restore):
+        elif highest is not None and highest > (entered_restore or entered_shed or 0):
             # Not learned yet: the higher of entry and highest measurement.
             restore, restore_source = highest, SOURCE_PROVISIONAL
-        elif entered_restore is not None:
-            restore, restore_source = entered_restore, SOURCE_ENTERED
+        elif (entered_restore or entered_shed) is not None:
+            restore, restore_source = entered_restore or entered_shed, SOURCE_ENTERED
     if restore is None and entered_restore is not None:
         restore, restore_source = entered_restore, SOURCE_ENTERED
     if restore is None and shed is not None:
@@ -393,6 +399,9 @@ def effective_powers(load, learned):
         p95 = valid(learned.get("p95_w"))
         if shed_source == SOURCE_LEARNED and p95 is not None and p95 > shed:
             restore = p95
+
+    if minimum is not None and shed is not None and restore is not None and restore < shed:
+        restore, restore_source = shed, shed_source
 
     wants_measurement = has_sensor and (load.get("shed_from_measurement")
                                         or load.get("restore_from_measurement"))
