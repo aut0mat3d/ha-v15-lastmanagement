@@ -449,10 +449,12 @@
               "description": "The device switches itself back on if V15 does not renew the permission in time (Home Assistant down, network failure).\nWithout device fallback (e.g. Zigbee) only the \"non-critical\" confirmation remains.",
               "data": {
                 "device_fallback": "Use device fallback",
+                "watchdog_minutes": "Watchdog: on again at the latest after",
                 "non_critical": "Non-critical – may stay off indefinitely if Home Assistant fails"
               },
               "data_description": {
-                "device_fallback": "Shelly (Gen2+) and Tasmota only.\nV15 grants a 10-minute permission when shedding and keeps renewing it. Needs a maximum off time.",
+                "device_fallback": "Tasmota only.\nWhen shedding, V15 gives a permission of 10 minutes and keeps renewing it. For this V15 writes a rule into a free rule slot of the plug; your own rules stay unchanged. Needs a maximum off time.",
+                "watchdog_minutes": "The V15 watchdog script on the plug switches on after this time – no matter who switched off, also after switching off by hand.\n0 = watchdog off. Empty = the setting on the plug stays.\nMust be above the maximum off time.",
                 "non_critical": "Required for new loads without device fallback, e.g. a heating element.\nNot for fridges or devices that supply something important."
               }
             }
@@ -511,10 +513,12 @@
               "description": "The device switches itself back on if V15 does not renew the permission in time (Home Assistant down, network failure).\nWithout device fallback (e.g. Zigbee) only the \"non-critical\" confirmation remains.",
               "data": {
                 "device_fallback": "Use device fallback",
+                "watchdog_minutes": "Watchdog: on again at the latest after",
                 "non_critical": "Non-critical – may stay off indefinitely if Home Assistant fails"
               },
               "data_description": {
-                "device_fallback": "Shelly (Gen2+) and Tasmota only.\nV15 grants a 10-minute permission when shedding and keeps renewing it. Needs a maximum off time.",
+                "device_fallback": "Tasmota only.\nWhen shedding, V15 gives a permission of 10 minutes and keeps renewing it. For this V15 writes a rule into a free rule slot of the plug; your own rules stay unchanged. Needs a maximum off time.",
+                "watchdog_minutes": "The V15 watchdog script on the plug switches on after this time – no matter who switched off, also after switching off by hand.\n0 = watchdog off. Empty = the setting on the plug stays.\nMust be above the maximum off time.",
                 "non_critical": "Required for new loads without device fallback, e.g. a heating element.\nNot for fridges or devices that supply something important."
               }
             }
@@ -528,10 +532,11 @@
         "deferrable_needs_limit": "Load type \"deferrable\" needs a maximum usable energy or a maximum off time.",
         "restore_without_shed_power": "A restore power without a shedding power is not possible – enter a shedding power or replace it by measurement.",
         "min_off_above_max_off": "The minimum off time is longer than the maximum off time.",
-        "fallback_not_supported": "This switch offers no device fallback (Shelly Gen2+ and Tasmota only).",
+        "fallback_not_supported": "This switch offers no fallback on the device (Tasmota only).",
         "fallback_needs_max_off": "Please enter a maximum off time for the device fallback.",
         "non_critical_required": "Without device fallback, please confirm that the load is non-critical.",
-        "fields_changed": "Load type or switch changed – the matching fields are shown now.\nPlease check and submit again."
+        "fields_changed": "Load type or switch changed – the matching fields are shown now.\nPlease check and submit again.",
+        "watchdog_below_max_off": "The watchdog must switch on later than the maximum off time, otherwise it acts before V15."
       },
       "abort": {
         "already_configured": "This switch is already configured as a load.",
@@ -545,6 +550,52 @@
         "simple": "Simple (shedding = doing without)",
         "deferrable": "Deferrable (shedding = postponing) 🔋"
       }
+    }
+  },
+  "issues": {
+    "guard_no_slot": {
+      "title": "{name}: no room for the V15 rule",
+      "description": "The plug has no free rule slot (Rule1–3) or rule timer left. V15 never overwrites your own rules.\n\nThe load is therefore not shed. Please clear a rule slot, or uncheck the device fallback of the load and confirm \"non-critical\".\n\n{links}"
+    },
+    "guard_failed": {
+      "title": "{name}: the V15 rule could not be set up",
+      "description": "The plug did not take the rule for the device fallback. The load is therefore not shed. V15 tries again every 5 minutes.\n\n{links}"
+    },
+    "guard_unreachable": {
+      "title": "{name}: the plug does not answer",
+      "description": "V15 cannot reach the plug via MQTT and cannot check the device fallback. The load is therefore not shed. V15 tries again every 5 minutes.\n\n{links}"
+    },
+    "guard_rule_conflict": {
+      "title": "{name}: a rule on the plug may interfere with V15",
+      "description": "This rule switches the relay without anyone pressing something at the device:\n\n`{detail}`\n\nIt may switch a shed load on, or switch it off independently of V15. Please check. If this is intended, ignore this notice; it only returns when the rule changes.\n\n{links}"
+    },
+    "guard_timer_conflict": {
+      "title": "{name}: a timer on the plug may interfere with V15",
+      "description": "A timer is active on the plug: `{detail}`. It switches independently of V15.\n\nPlease check. If this is intended, ignore this notice.\n\n{links}"
+    },
+    "guard_pulsetime": {
+      "title": "{name}: PulseTime is set",
+      "description": "`{detail}` switches the relay off by itself after it was switched on. After V15 restores the load, it would go off again.\n\nPlease check. If this is intended, ignore this notice.\n\n{links}"
+    },
+    "guard_power_on_state": {
+      "title": "{name}: may stay off after a power failure",
+      "description": "The plug is set to `{detail}`. The timers of the device fallback are lost when the plug restarts.\n\nRecommended is `PowerOnState 1` (on after a power failure), entered in the console of the plug.\n\n{links}"
+    },
+    "guard_script": {
+      "title": "{name}: a script on the plug may interfere with V15",
+      "description": "A Berry script of your own (`{detail}`) runs on the plug and contains switching commands. V15 cannot tell what exactly it does.\n\nPlease check whether it switches the relay by itself. If it is fine, ignore this notice.\n\n{links}"
+    },
+    "guard_watchdog_outdated": {
+      "title": "{name}: the watchdog script is outdated",
+      "description": "The watchdog on the plug is set to {detail} and cannot be set from V15. Please install the current `v15_watchdog.be` as `autoexec.be` and restart the plug.\n\n{links}"
+    },
+    "guard_watchdog_short": {
+      "title": "{name}: the watchdog acts before V15",
+      "description": "The watchdog on the plug does not switch on later than V15 may keep the load off ({detail}). Please set the watchdog time of the load above the maximum off time, or to 0 (off).\n\n{links}"
+    },
+    "guard_foreign_on": {
+      "title": "{name}: is switched on by something else",
+      "description": "The load was shed by V15 and was switched on several times in the last 24 hours ({detail}×) without V15 or a Home Assistant user doing so.\n\nPossible causes: the button on the device, an automation, a rule or script on the device, another app. Shedding this load has no effect then.\n\n{links}"
     }
   }
 }

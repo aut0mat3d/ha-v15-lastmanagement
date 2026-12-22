@@ -449,10 +449,12 @@
               "description": "Schaltet das Gerät selbst wieder ein, wenn V15 die Erlaubnis nicht rechtzeitig erneuert (Home Assistant weg, Netzwerk gestört).\nOhne Rückfallebene am Gerät (z. B. Zigbee) bleibt nur die Bestätigung „unkritisch“.",
               "data": {
                 "device_fallback": "Rückfallebene am Gerät verwenden",
+                "watchdog_minutes": "Wächter: spätestens wieder ein nach",
                 "non_critical": "Unkritisch – darf bei Ausfall von Home Assistant beliebig lange aus bleiben"
               },
               "data_description": {
-                "device_fallback": "Nur Shelly (ab Gen2) und Tasmota.\nV15 gibt beim Abwerfen eine Erlaubnis von 10 Minuten und erneuert sie laufend. Braucht eine maximale Ausschaltzeit.",
+                "device_fallback": "Nur Tasmota.\nV15 gibt beim Abwerfen eine Erlaubnis von 10 Minuten und erneuert sie laufend. Dafür schreibt V15 eine Regel in einen freien Regelplatz der Steckdose; eigene Regeln bleiben unverändert. Braucht eine maximale Ausschaltzeit.",
+                "watchdog_minutes": "Das V15-Wächter-Skript auf der Steckdose schaltet nach dieser Zeit ein – egal wer ausgeschaltet hat, auch nach Ausschalten von Hand.\n0 = Wächter aus. Leer = Einstellung auf der Steckdose bleibt.\nMuss über der maximalen Ausschaltzeit liegen.",
                 "non_critical": "Pflicht für neue Verbraucher ohne Rückfallebene am Gerät, z. B. Heizpatrone.\nNicht für Kühlgeräte oder Geräte, die etwas Wichtiges versorgen."
               }
             }
@@ -511,10 +513,12 @@
               "description": "Schaltet das Gerät selbst wieder ein, wenn V15 die Erlaubnis nicht rechtzeitig erneuert (Home Assistant weg, Netzwerk gestört).\nOhne Rückfallebene am Gerät (z. B. Zigbee) bleibt nur die Bestätigung „unkritisch“.",
               "data": {
                 "device_fallback": "Rückfallebene am Gerät verwenden",
+                "watchdog_minutes": "Wächter: spätestens wieder ein nach",
                 "non_critical": "Unkritisch – darf bei Ausfall von Home Assistant beliebig lange aus bleiben"
               },
               "data_description": {
-                "device_fallback": "Nur Shelly (ab Gen2) und Tasmota.\nV15 gibt beim Abwerfen eine Erlaubnis von 10 Minuten und erneuert sie laufend. Braucht eine maximale Ausschaltzeit.",
+                "device_fallback": "Nur Tasmota.\nV15 gibt beim Abwerfen eine Erlaubnis von 10 Minuten und erneuert sie laufend. Dafür schreibt V15 eine Regel in einen freien Regelplatz der Steckdose; eigene Regeln bleiben unverändert. Braucht eine maximale Ausschaltzeit.",
+                "watchdog_minutes": "Das V15-Wächter-Skript auf der Steckdose schaltet nach dieser Zeit ein – egal wer ausgeschaltet hat, auch nach Ausschalten von Hand.\n0 = Wächter aus. Leer = Einstellung auf der Steckdose bleibt.\nMuss über der maximalen Ausschaltzeit liegen.",
                 "non_critical": "Pflicht für neue Verbraucher ohne Rückfallebene am Gerät, z. B. Heizpatrone.\nNicht für Kühlgeräte oder Geräte, die etwas Wichtiges versorgen."
               }
             }
@@ -528,10 +532,11 @@
         "deferrable_needs_limit": "Lastart „Nachholend“ braucht eine maximal nutzbare Energie oder eine maximale Ausschaltzeit.",
         "restore_without_shed_power": "Leistung Wiedereinschalten ohne Leistung Abwerfen ist nicht möglich – bitte Leistung Abwerfen eintragen oder durch Messung ersetzen.",
         "min_off_above_max_off": "Die Mindest-Ausschaltzeit ist größer als die maximale Ausschaltzeit.",
-        "fallback_not_supported": "Dieser Schalter bietet keine Rückfallebene am Gerät (nur Shelly ab Gen2 und Tasmota).",
+        "fallback_not_supported": "Dieser Schalter bietet keine Rückfallebene am Gerät (nur Tasmota).",
         "fallback_needs_max_off": "Für die Rückfallebene am Gerät bitte eine maximale Ausschaltzeit eintragen.",
         "non_critical_required": "Ohne Rückfallebene am Gerät bitte bestätigen, dass der Verbraucher unkritisch ist.",
-        "fields_changed": "Lastart oder Schalter geändert – die passenden Felder werden jetzt angezeigt.\nBitte prüfen und erneut absenden."
+        "fields_changed": "Lastart oder Schalter geändert – die passenden Felder werden jetzt angezeigt.\nBitte prüfen und erneut absenden.",
+        "watchdog_below_max_off": "Der Wächter muss später einschalten als die maximale Ausschaltzeit, sonst kommt er V15 zuvor."
       },
       "abort": {
         "already_configured": "Dieser Schalter ist bereits als Verbraucher eingetragen.",
@@ -545,6 +550,52 @@
         "simple": "Einfach (Abwerfen = Verzicht)",
         "deferrable": "Nachholend (Abwerfen = Verschieben) 🔋"
       }
+    }
+  },
+  "issues": {
+    "guard_no_slot": {
+      "title": "{name}: kein Platz für die V15-Regel",
+      "description": "Auf der Steckdose ist kein Regelplatz (Rule1–3) oder kein Regel-Zeitgeber mehr frei. V15 überschreibt keine eigenen Regeln.\n\nDer Verbraucher wird deshalb nicht abgeworfen. Bitte einen Regelplatz leeren oder im Verbraucher die Rückfallebene abwählen und „unkritisch“ bestätigen.\n\n{links}"
+    },
+    "guard_failed": {
+      "title": "{name}: V15-Regel konnte nicht eingerichtet werden",
+      "description": "Die Steckdose hat die Regel für die Rückfallebene nicht übernommen. Der Verbraucher wird deshalb nicht abgeworfen. V15 versucht es alle 5 Minuten erneut.\n\n{links}"
+    },
+    "guard_unreachable": {
+      "title": "{name}: Steckdose antwortet nicht",
+      "description": "V15 erreicht die Steckdose nicht über MQTT und kann die Rückfallebene nicht prüfen. Der Verbraucher wird deshalb nicht abgeworfen. V15 versucht es alle 5 Minuten erneut.\n\n{links}"
+    },
+    "guard_rule_conflict": {
+      "title": "{name}: eine Regel auf der Steckdose kann V15 stören",
+      "description": "Diese Regel schaltet das Relais, ohne dass jemand am Gerät etwas drückt:\n\n`{detail}`\n\nSie kann einen abgeworfenen Verbraucher einschalten oder ihn unabhängig von V15 ausschalten. Bitte prüfen. Ist das so gewollt, die Meldung ignorieren; sie kommt nur wieder, wenn sich die Regel ändert.\n\n{links}"
+    },
+    "guard_timer_conflict": {
+      "title": "{name}: eine Zeitschaltuhr auf der Steckdose kann V15 stören",
+      "description": "Auf der Steckdose ist eine Zeitschaltuhr aktiv: `{detail}`. Sie schaltet unabhängig von V15.\n\nBitte prüfen. Ist das so gewollt, die Meldung ignorieren.\n\n{links}"
+    },
+    "guard_pulsetime": {
+      "title": "{name}: PulseTime ist gesetzt",
+      "description": "`{detail}` schaltet das Relais nach dem Einschalten von selbst wieder aus. Nach dem Wiedereinschalten durch V15 bliebe der Verbraucher dann aus.\n\nBitte prüfen. Ist das so gewollt, die Meldung ignorieren.\n\n{links}"
+    },
+    "guard_power_on_state": {
+      "title": "{name}: bleibt nach einem Stromausfall eventuell aus",
+      "description": "Die Steckdose ist auf `{detail}` eingestellt. Bei einem Neustart gehen die Zeitgeber der Rückfallebene verloren.\n\nEmpfohlen ist `PowerOnState 1` (nach Stromausfall ein), einzugeben in der Konsole der Steckdose.\n\n{links}"
+    },
+    "guard_script": {
+      "title": "{name}: ein Skript auf der Steckdose kann V15 stören",
+      "description": "Auf der Steckdose läuft ein eigenes Berry-Skript (`{detail}`), in dem Schaltbefehle vorkommen. Was es genau tut, kann V15 nicht erkennen.\n\nBitte prüfen, ob es das Relais von selbst schaltet. Passt es, die Meldung ignorieren.\n\n{links}"
+    },
+    "guard_watchdog_outdated": {
+      "title": "{name}: Wächter-Skript ist veraltet",
+      "description": "Der Wächter auf der Steckdose steht auf {detail} und lässt sich nicht aus V15 einstellen. Bitte die aktuelle Fassung von `v15_watchdog.be` als `autoexec.be` aufspielen und die Steckdose neu starten.\n\n{links}"
+    },
+    "guard_watchdog_short": {
+      "title": "{name}: Wächter kommt V15 zuvor",
+      "description": "Der Wächter auf der Steckdose schaltet nicht später ein, als V15 ausschalten darf ({detail}). Bitte die Wächter-Zeit im Verbraucher über die maximale Ausschaltzeit stellen oder auf 0 (aus).\n\n{links}"
+    },
+    "guard_foreign_on": {
+      "title": "{name}: wird von anderer Stelle eingeschaltet",
+      "description": "Der Verbraucher war von V15 abgeworfen und wurde in den letzten 24 Stunden mehrfach eingeschaltet ({detail}×), ohne dass V15 oder ein Benutzer in Home Assistant das ausgelöst hat.\n\nMögliche Ursachen: Taste am Gerät, eine Automation, eine Regel oder ein Skript auf dem Gerät, eine andere App. Der Lastabwurf ist damit wirkungslos.\n\n{links}"
     }
   }
 }

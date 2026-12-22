@@ -173,9 +173,7 @@ class TestLoadDetails3b(unittest.TestCase):
 
     def test_fallback_capability(self):
         cap = loads.fallback_capability
-        self.assertEqual(cap("shelly", 2), "shelly")
-        self.assertEqual(cap("shelly", 1), "none")
-        self.assertEqual(cap("shelly", None), "none")
+        self.assertEqual(cap("shelly"), "none")  # planned, not built yet
         self.assertEqual(cap("tasmota"), "tasmota")
         self.assertEqual(cap("zha"), "none")
 

@@ -1,6 +1,10 @@
 {
   "domain": "v15_lastmanagement",
   "name": "V15 Lastmanagement",
+  "after_dependencies": [
+    "mqtt",
+    "tasmota"
+  ],
   "categories": [
     "energy"
   ],

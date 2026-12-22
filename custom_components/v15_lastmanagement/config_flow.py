@@ -43,7 +43,7 @@ from .loads import (
     CONF_LOAD_TYPE, LOAD_TYPES, LOAD_SIMPLE, LOAD_DEFERRABLE, CONF_SHED_MEASURED, CONF_RESTORE_W,
     CONF_RESTORE_MEASURED, CONF_MIN_OFF_MIN, CONF_MIN_ON_MIN, CONF_MAX_OFF_MIN, CONF_MAX_REQUESTS,
     CONF_QUOTA_H, CONF_MAX_DEFICIT_WH, CONF_QUOTA_WH, CONF_LOSS_PCT, DEFAULT_LOSS_PCT,
-    CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL, SECTION_TIMES, SECTION_ACCOUNT, SECTION_FALLBACK,
+    CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL, CONF_WATCHDOG_MIN, SECTION_TIMES, SECTION_ACCOUNT, SECTION_FALLBACK,
     SECTIONS, DETAIL_KEYS, FALLBACK_NONE, DEFERRABLE_MARK, DEFAULT_MIN_OFF_MIN, fallback_capability, flatten_sections,
     section_values, detail_error, needs_non_critical,
 )
@@ -677,7 +677,7 @@ def load_subentry_schema(values):
     })
 
 
-def load_details_schema(values, *, new, deferrable, capability):
+def load_details_schema(values, *, new, deferrable, capability, watchdog=None):
     """Page 2: powers, times; energy account only for deferrable loads and the
     device fallback switch only if the device offers one. Every field is
     optional and an empty field keeps the behaviour of 3a.
@@ -733,6 +733,10 @@ def load_details_schema(values, *, new, deferrable, capability):
         # New loads checked, existing loads as stored (absent = off).
         guard[vol.Optional(CONF_DEVICE_FALLBACK,
                            default=bool(fallback.get(CONF_DEVICE_FALLBACK, new)))] = BooleanSelector()
+    if watchdog is not None or CONF_WATCHDOG_MIN in fallback:
+        # Only with V15's watchdog script on the device; shows its present time.
+        guard[vol.Optional(CONF_WATCHDOG_MIN, description={
+                "suggested_value": fallback.get(CONF_WATCHDOG_MIN, watchdog)})] = _box(0, 1440, 1, "min")
     guard[vol.Optional(CONF_NON_CRITICAL,
                        default=bool(fallback.get(CONF_NON_CRITICAL)))] = BooleanSelector()
     fields[vol.Optional(SECTION_FALLBACK)] = section(vol.Schema(guard), {"collapsed": False})
@@ -744,17 +748,19 @@ def switch_capability(hass, entity_id):
     entry = er.async_get(hass).async_get(entity_id) if entity_id else None
     if entry is None:
         return FALLBACK_NONE
-    gen = None
-    if entry.platform == "shelly" and entry.config_entry_id:
-        config_entry = hass.config_entries.async_get_entry(entry.config_entry_id)
-        gen = config_entry.data.get("gen") if config_entry else None
-    return fallback_capability(entry.platform, gen)
+    return fallback_capability(entry.platform)
+
+
+def device_watchdog(hass, entry, entity_id):
+    """Minutes set in V15's watchdog script on the device, None without it."""
+    monitor = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    guard = monitor.guards.get(entity_id) if monitor else None
+    return guard.watchdog.get("max_off_min") if guard and guard.watchdog else None
 
 
 def capability_text(capability):
     """Language-neutral placeholder text."""
-    return {"shelly": "Shelly (toggle_after)", "tasmota": "Tasmota (RuleTimer)"}.get(
-        capability, "–")
+    return {"tasmota": "Tasmota (RuleTimer)"}.get(capability, "–")
 
 
 def priority_labels(subentries):
@@ -880,8 +886,9 @@ class V15LoadSubentryFlow(config_entries.ConfigSubentryFlow):
         self._shown = shape
         deferrable, capability = shape
         schema = {**load_subentry_schema(values).schema,
-                  **load_details_schema(values, new=False, deferrable=deferrable,
-                                        capability=capability).schema}
+                  **load_details_schema(
+                      values, new=False, deferrable=deferrable, capability=capability,
+                      watchdog=device_watchdog(self.hass, entry, values.get(CONF_SWITCH))).schema}
         return self.async_show_form(
             step_id="reconfigure", data_schema=vol.Schema(schema), errors=errors,
             description_placeholders={"fallback": capability_text(capability)})

@@ -20,9 +20,19 @@ Work in progress on branch `feature/3b-load-types`.
 - **Times and limits per load:** minimum on time, maximum requests per day, daily quota (simple: hours, deferrable: Wh), counters restart at midnight.
   When the maximum off time, the quota or the maximum usable energy is reached, V15 switches the load on again regardless of the budget (in every mode but demo).
 - **Energiekonto (nachholende Verbraucher):** fehlende Energie eines Speichers – wächst, solange er aus ist, sinkt beim Nachladen um die gemessene Leistung über Grundniveau × (1 − Ladeverlust), ist 0, wenn er wieder voll ist.
-  Die maximal nutzbare Energie gilt gegen das Konto; nach Erreichen erst wieder abwerfbar, wenn voll. Der Ladeverlust eines Zyklus wird gemessen und angezeigt.
+  Die maximal nutzbare Energie gilt gegen das Konto; abwerfbar, solange Platz für das Mindest-Aus bleibt (nicht erst, wenn voll). Der gemessene Ladeverlust (Mittel der letzten 3 vollen Ladungen) ersetzt die Eingabe.
 - **Energy account (deferrable loads):** the energy a storage lacks – grows while it is off, shrinks while recharging by the measured power above its running level × (1 − charging losses), 0 when full again.
-  The maximum usable energy applies to the account; once reached, the storage is not shed again before it is full. The charging losses of a cycle are measured and shown.
+  The maximum usable energy applies to the account; the storage may be shed while there is room for its minimum off time (it need not be full). The measured charging losses (mean of the last 3 full charges) replace the entry.
+- **Rückfallebene am Gerät (Tasmota, über MQTT):** Vor dem Abschalten startet V15 in der Steckdose zwei Zeitgeber: eine Erlaubnis von 10 Minuten, die V15 laufend erneuert, und das maximale Aus als feste Grenze.
+  Fallen Home Assistant oder das Netzwerk aus, schaltet die Steckdose selbst wieder ein. Von Hand Ausgeschaltetes bleibt aus. Bestätigt die Steckdose die Zeitgeber nicht, wird nicht abgeschaltet.
+  V15 nutzt nur einen freien Regelplatz und freie Zeitgeber; eigene Regeln bleiben unverändert. Shelly ist noch nicht umgesetzt und wird deshalb nicht angeboten.
+- **Device fallback (Tasmota, via MQTT):** before switching off, V15 starts two timers in the plug: a permission of 10 minutes that V15 keeps renewing, and the maximum off time as a fixed limit.
+  If Home Assistant or the network fails, the plug switches on by itself. A load switched off by hand stays off. If the plug does not confirm the timers, the load is not switched off.
+  V15 only uses a free rule slot and free timers; your own rules stay unchanged. Shelly is not built yet and therefore not offered.
+- **Prüfung der Steckdose:** Regeln, Zeitschaltuhren, PulseTime, PowerOnState und Skripte, die V15 stören können, erscheinen unter „Reparaturen“ mit Link zum Gerät; ebenso fehlender Regelplatz und Verbraucher, die mehrfach von anderer Stelle eingeschaltet werden.
+- **Plug check:** rules, timers, PulseTime, PowerOnState and scripts that may interfere with V15 appear under "Repairs" with a link to the device; so do a missing rule slot and loads repeatedly switched on by something else.
+- **Wächter-Skript je Verbraucher einstellbar** (0 = aus), wenn `v15_watchdog.be` auf der Steckdose läuft.
+- **Watchdog script settable per load** (0 = off) if `v15_watchdog.be` runs on the plug.
 - Diagnose: Sensor „V15 Verbraucher in Lernphase“ mit den geltenden Werten, ihrer Herkunft, Sperrgründen, Zählern und Konto je Verbraucher.
 - Diagnostics: sensor "V15 loads in learning phase" with the values in use, their source, blocking reasons, counters and account per load.
 

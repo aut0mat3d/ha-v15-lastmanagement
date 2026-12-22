@@ -56,6 +56,7 @@ BLOCK_MIN_ON = "min_on"
 BLOCK_REQUESTS = "requests"
 BLOCK_QUOTA = "quota"
 BLOCK_ENERGY = "energy"  # storage still lacks too much energy
+BLOCK_GUARD = "guard"    # device fallback wanted but not working
 
 RESTORE_MAX_OFF = "max_off"
 RESTORE_QUOTA = "quota"

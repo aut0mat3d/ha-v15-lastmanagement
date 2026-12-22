@@ -41,6 +41,7 @@ DEFAULT_LOSS_PCT = 25
 DEFAULT_MIN_OFF_MIN = 5  # minimum off time of a load without its own value
 CONF_DEVICE_FALLBACK = "device_fallback"
 CONF_NON_CRITICAL = "non_critical"
+CONF_WATCHDOG_MIN = "watchdog_minutes"  # own script on the device; empty = leave, 0 = off
 
 SECTION_TIMES = "times"
 SECTION_ACCOUNT = "energy_account"
@@ -49,18 +50,17 @@ SECTIONS = {
     SECTION_TIMES: (CONF_MIN_OFF_MIN, CONF_MIN_ON_MIN, CONF_MAX_OFF_MIN,
                     CONF_MAX_REQUESTS, CONF_QUOTA_H),
     SECTION_ACCOUNT: (CONF_MAX_DEFICIT_WH, CONF_QUOTA_WH, CONF_LOSS_PCT),
-    SECTION_FALLBACK: (CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL),
+    SECTION_FALLBACK: (CONF_DEVICE_FALLBACK, CONF_WATCHDOG_MIN, CONF_NON_CRITICAL),
 }
 ACCOUNT_KEYS = SECTIONS[SECTION_ACCOUNT]
 BOOL_KEYS = (CONF_SHED_MEASURED, CONF_RESTORE_MEASURED, CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL)
 # Shown checked in the form unless stored as False; absent means off at runtime.
 DEFAULT_ON_KEYS = (CONF_SHED_MEASURED, CONF_DEVICE_FALLBACK)
 DETAIL_KEYS = (CONF_LOAD_TYPE, CONF_SHED_MEASURED, CONF_RESTORE_W, CONF_RESTORE_MEASURED,
-               *SECTIONS[SECTION_TIMES], *ACCOUNT_KEYS, CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL)
+               *SECTIONS[SECTION_TIMES], *ACCOUNT_KEYS, CONF_DEVICE_FALLBACK, CONF_WATCHDOG_MIN, CONF_NON_CRITICAL)
 
 # Device-side fallback ("lease"): the device switches itself on again unless
 # V15 renews the permission in time.
-FALLBACK_SHELLY = "shelly"    # Gen2+: Switch.Set with toggle_after
 FALLBACK_TASMOTA = "tasmota"  # standard rule with RuleTimer, set up by V15
 FALLBACK_NONE = "none"
 DEFERRABLE_MARK = "🔋"
@@ -95,10 +95,12 @@ def min_off_seconds(details):
     return int(minutes * 60)
 
 
-def fallback_capability(platform, shelly_gen=None):
-    """Device-side fallback a switch platform offers (pure, no HA access)."""
-    if platform == "shelly" and isinstance(shelly_gen, int) and shelly_gen >= 2:
-        return FALLBACK_SHELLY
+def fallback_capability(platform):
+    """Device-side fallback a switch platform offers (pure, no HA access).
+
+    Shelly (Gen2+, toggle_after) is planned but not built yet, so it is not
+    offered: a checked box without effect would be a false promise.
+    """
     if platform == "tasmota":
         return FALLBACK_TASMOTA
     return FALLBACK_NONE
@@ -131,7 +133,8 @@ def flatten_sections(user_input):
             data.pop(key, None)
     if data.get(CONF_MAX_REQUESTS) in (0, 0.0):
         data.pop(CONF_MAX_REQUESTS)
-    for key in (CONF_MIN_OFF_MIN, CONF_MIN_ON_MIN, CONF_MAX_OFF_MIN, CONF_MAX_REQUESTS):
+    for key in (CONF_MIN_OFF_MIN, CONF_MIN_ON_MIN, CONF_MAX_OFF_MIN, CONF_MAX_REQUESTS,
+                CONF_WATCHDOG_MIN):
         if key in data:
             data[key] = int(data[key])
     return data
@@ -164,6 +167,8 @@ def detail_error(data, capability):
             return "fallback_not_supported"
         if not max_off:
             return "fallback_needs_max_off"
+    if data.get(CONF_WATCHDOG_MIN) and max_off and data[CONF_WATCHDOG_MIN] <= max_off:
+        return "watchdog_below_max_off"
     return None
 
 

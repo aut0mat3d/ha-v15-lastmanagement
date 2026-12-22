@@ -25,10 +25,10 @@ from .const import (
 from .math_v15 import quarter_start, calculate, completed_quarter, required_reduction
 from .restore_logic import power_headroom_ok, periods_satisfied
 from .load_power_logic import choose_switch, shedding_capacity
-from .loads import load_settings, min_off_seconds, CONF_LOAD_DETAILS, CONF_SHED_W, CONF_MAX_OFF_MIN
+from .loads import load_settings, min_off_seconds, CONF_LOAD_DETAILS, CONF_SHED_W, CONF_MAX_OFF_MIN, CONF_DEVICE_FALLBACK
 from .load_learning import LoadLearner, effective_powers
 from .load_limits import (
-    RESTART_GAP_S, LoadUsage, shed_block, forced_restore, remaining, shed_rate, local_day, update_account,
+    BLOCK_GUARD, RESTART_GAP_S, LoadUsage, shed_block, forced_restore, remaining, shed_rate, local_day, update_account,
 )
 from .load_power_logic import measured_watts
 from .evcc_control import V15EvccController
@@ -120,6 +120,9 @@ class V15Monitor:
         self._settled_seen = {}
         self._adopt = {}  # switch -> since when waiting for its first state after a restart
         self._off_rates = {}
+        # 3b step 5: device-side fallback, switch -> TasmotaGuard.
+        self.guards = {}
+        self.guard_runner = None
         self._stop_listener = None
         self._learning_dirty = False
         self._learning_saved = None
@@ -265,9 +268,22 @@ class V15Monitor:
                 self._account_energy(switch, usage, now, elapsed, switch_on, on_for)
             reason = shed_block(self._details(switch), usage, on_for,
                                 usage.rate_w or self._shed_rate(switch, now))
+            if reason is None and not self._guard_ready(switch):
+                reason = BLOCK_GUARD
             if reason:
                 blocks[switch] = reason
         self.shed_blocks = blocks
+
+    def _guard(self, entity_id):
+        """Device fallback of a load that shall use it, or None."""
+        return self.guards.get(entity_id) if self._details(entity_id).get(CONF_DEVICE_FALLBACK) else None
+
+    def _guard_ready(self, entity_id):
+        """A load with the device fallback checked is only shed if it works."""
+        if not self._details(entity_id).get(CONF_DEVICE_FALLBACK):
+            return True
+        guard = self.guards.get(entity_id)
+        return guard is not None and guard.ready
 
     def _take_over(self, switch, usage, switch_on, now):
         """After a restart: keep managing a load V15 had shed, if still off."""
@@ -402,7 +418,8 @@ class V15Monitor:
             if 0 <= (dt_util.now() - started).total_seconds() <= SHED_CONFIRMATION_SECONDS:
                 self._mark_our_off(entity_id)
         elif new_state.state == STATE_ON:
-            if entity_id in self.pending_on:
+            ours = entity_id in self.pending_on
+            if ours:
                 self.pending_on.pop(entity_id, None)
                 forced = self.forced_pending.pop(entity_id, None)
                 self.last_action = (
@@ -417,6 +434,12 @@ class V15Monitor:
                 self.restore_candidate = None
                 self.restore_since = None
                 _LOGGER.info("V15 released managed switch after ON: %s", entity_id)
+                if (not ours and self.guard_runner is not None
+                        and getattr(getattr(new_state, "context", None), "user_id", None) is None):
+                    self.guard_runner.foreign_on(entity_id)
+            guard = self.guards.get(entity_id)
+            if guard is not None and guard.armed:
+                self.hass.async_create_task(guard.async_disarm())
         self.update()
 
     def _cleanup_pending(self, now):
@@ -501,6 +524,7 @@ class V15Monitor:
                 "highest_w": _round(learned.get("highest_w")),
                 "catch_up_w": _round(learned.get("catch_up_w")),
                 "catch_up_events": learned.get("catch_up_events", 0),
+                "device_guard": self.guards[switch].report() if switch in self.guards else None,
                 "state": learner.state() if learner else None,
                 "shed_block": self.shed_blocks.get(switch),
                 **remaining(self._details(switch), self.usage.get(switch) or LoadUsage()),
@@ -548,6 +572,8 @@ class V15Monitor:
         self._cleanup_pending(now)
         self._learn(dt_util.utcnow())
         self._account_usage(dt_util.utcnow())
+        if self.guard_runner is not None:
+            self.guard_runner.tick(dt_util.utcnow())
         self.hc.reconcile(now)
         if self.demo_data:
             elapsed_demo = (now - self.demo_started).total_seconds() if self.demo_started else 0
@@ -714,6 +740,18 @@ class V15Monitor:
             entity_id = self._first_on_switch()
             if entity_id is None:
                 return
+            guard = self._guard(entity_id)
+            if guard is not None:
+                # The device must confirm its fallback before it is switched off.
+                armed = await guard.async_arm()
+                state = self.hass.states.get(entity_id)
+                if not armed or not self.enabled or state is None or state.state != STATE_ON:
+                    if armed:
+                        await guard.async_disarm()
+                    else:
+                        self.last_action = f"Nicht abgeschaltet, Rückfallebene am Gerät nicht bestätigt: {entity_id}"
+                        _LOGGER.warning("V15 did not shed %s: device fallback not confirmed", entity_id)
+                    return
             requested_at = dt_util.now()
             self.pending_off[entity_id] = requested_at
             self.last_shed_time = requested_at
@@ -847,6 +885,9 @@ class V15Monitor:
     async def async_start(self):
         await self.costs.async_load()
         await self._async_load_learning()
+        if self.load_entities:
+            from .guard_runner import GuardRunner
+            self.guard_runner = GuardRunner(self)
         # HA does not unload integrations when it stops: save learning then.
         self._stop_listener = self.hass.bus.async_listen_once(
             "homeassistant_stop", self._async_save_learning_at_stop)  # EVENT_HOMEASSISTANT_STOP
@@ -927,6 +968,8 @@ class V15Monitor:
         for unsubscribe in self.listeners:
             unsubscribe()
         self.listeners.clear()
+        if self.guard_runner is not None:
+            self.guard_runner.stop()
         # Never restore loads at unload. They remain OFF for manual review.
         self.pending_off.clear()
         self.pending_on.clear()
