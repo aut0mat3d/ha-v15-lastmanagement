@@ -5,6 +5,7 @@ timers on the device; a small rule switches the relay on when one expires:
 * lease timer (10 min): renewed by V15 while it manages the load. Home
   Assistant, V15 or the network gone -> the device switches on by itself.
 * limit timer: the load's maximum off time plus a short slack, not renewed.
+  Not used if the quarter-hour limit has priority over the maximum off time.
 A load switched off by anyone else has no running timer and stays off.
 
 V15 only uses a free rule slot and timers no other rule mentions; rules of

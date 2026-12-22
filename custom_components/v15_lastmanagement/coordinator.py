@@ -25,7 +25,7 @@ from .const import (
 from .math_v15 import quarter_start, calculate, completed_quarter, required_reduction
 from .restore_logic import power_headroom_ok, periods_satisfied
 from .load_power_logic import choose_switch, shedding_capacity
-from .loads import load_settings, min_off_seconds, CONF_LOAD_DETAILS, CONF_SHED_W, CONF_MAX_OFF_MIN, CONF_DEVICE_FALLBACK
+from .loads import load_settings, min_off_seconds, CONF_LOAD_DETAILS, CONF_SHED_W, CONF_MAX_OFF_MIN, CONF_DEVICE_FALLBACK, CONF_LIMIT_PRIORITY
 from .load_learning import LoadLearner, effective_powers
 from .load_limits import (
     BLOCK_GUARD, RESTART_GAP_S, LoadUsage, shed_block, forced_restore, remaining, shed_rate, local_day, update_account,
@@ -117,6 +117,7 @@ class V15Monitor:
         self.shed_blocks = {}
         self.forced_status = None
         self.forced_pending = {}
+        self.limit_waiting = {}  # own limit reached, waiting for reserve
         self._settled_seen = {}
         self._adopt = {}  # switch -> since when waiting for its first state after a restart
         self._off_rates = {}
@@ -332,16 +333,33 @@ class V15Monitor:
             cached = self._off_rates[switch] = self._shed_rate(switch, now)
         return cached
 
-    def _forced_restore_candidate(self):
+    def _reserve_for(self, switch, now, watts, cal, trusted):
+        """Does the quarter-hour have room for this load right now?"""
+        if not trusted or watts is None or cal["at_risk"]:
+            return False
+        if 900 - (now - quarter_start(now)).total_seconds() < RESTORE_MIN_REMAINING_SECONDS:
+            return False
+        load_w = self._restore_power(switch)
+        margin_w = float(self.config.get(CONF_RESTORE_MARGIN, DEFAULT_RESTORE_MARGIN))
+        return load_w is not None and power_headroom_ok(watts, cal["budget_kw"], load_w, margin_w)
+
+    def _forced_restore_candidate(self, now, watts, cal, trusted):
         """First V15-shed load whose own limit is reached (max off, quota,
-        maximum usable energy): switched on regardless of the budget."""
+        maximum usable energy). By default the quarter-hour limit has
+        priority: it waits for enough reserve. Only a load with the priority
+        unchecked is switched on regardless of the budget."""
+        self.limit_waiting = {}
         for switch in tuple(self.managed_off):
             state = self.hass.states.get(switch)
             if state is None or state.state != STATE_OFF or switch in self.pending_on:
                 continue
             reason = forced_restore(self._details(switch), self.usage.setdefault(switch, LoadUsage()))
-            if reason:
+            if not reason:
+                continue
+            if (self._details(switch).get(CONF_LIMIT_PRIORITY) is False
+                    or self._reserve_for(switch, now, watts, cal, trusted)):
                 return switch, reason
+            self.limit_waiting[switch] = reason
         return None, None
 
     def _first_on_switch(self):
@@ -527,6 +545,7 @@ class V15Monitor:
                 "device_guard": self.guards[switch].report() if switch in self.guards else None,
                 "state": learner.state() if learner else None,
                 "shed_block": self.shed_blocks.get(switch),
+                "waiting_for_reserve": self.limit_waiting.get(switch),
                 **remaining(self._details(switch), self.usage.get(switch) or LoadUsage()),
                 "last_catch_up": learner.catch_ups[-1] if learner and learner.catch_ups else None,
                 "running_minutes": learned.get("samples", 0),
@@ -709,9 +728,10 @@ class V15Monitor:
         self.pv.evaluate(now, watts, cal, trusted)
         self.notify()
 
-        forced, forced_reason = (None, None) if self.demo_data else self._forced_restore_candidate()
+        forced, forced_reason = (
+            (None, None) if self.demo_data else self._forced_restore_candidate(now, watts, cal, trusted))
         if forced is not None and not self.control_busy and not self.action_pending:
-            # The load's own limit: in every mode, regardless of the budget.
+            # The load's own limit: in every mode.
             self.action_pending = True
             self.hass.async_create_task(self.async_force_restore(forced, forced_reason))
             return

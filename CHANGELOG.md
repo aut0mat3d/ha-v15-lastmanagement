@@ -16,9 +16,9 @@ Work in progress on branch `feature/3b-load-types`.
   Until a value is learned the entry applies – for switching back on the higher of entry and highest measurement.
   A load set to "replace by measurement" without an entry and without a learned value is neither shed nor switched back on (learning phase).
 - **Zeiten und Grenzen je Verbraucher:** Mindest-Ein, maximale Anforderungen je Tag, Tageskontingent (einfach: Stunden, nachholend: Wh), Zähler ab Mitternacht.
-  Ist das maximale Aus, das Kontingent oder die maximal nutzbare Energie erreicht, schaltet V15 den Verbraucher unabhängig vom Budget wieder ein (in jeder Betriebsart außer Demo).
+  Ist das maximale Aus, das Kontingent oder die maximal nutzbare Energie erreicht, schaltet V15 den Verbraucher wieder ein (in jeder Betriebsart außer Demo) – standardmäßig erst, wenn die Viertelstunde genug Reserve hat („Lastabwurf hat Vorrang“). Nur wer das Häkchen beim Verbraucher entfernt, lässt auch über der Grenze einschalten.
 - **Times and limits per load:** minimum on time, maximum requests per day, daily quota (simple: hours, deferrable: Wh), counters restart at midnight.
-  When the maximum off time, the quota or the maximum usable energy is reached, V15 switches the load on again regardless of the budget (in every mode but demo).
+  When the maximum off time, the quota or the maximum usable energy is reached, V15 switches the load on again (in every mode but demo) – by default only once the quarter-hour has enough reserve ("Load shedding has priority"). Only unchecking this per load allows switching on above the limit.
 - **Energiekonto (nachholende Verbraucher):** fehlende Energie eines Speichers – wächst, solange er aus ist, sinkt beim Nachladen um die gemessene Leistung über Grundniveau × (1 − Ladeverlust), ist 0, wenn er wieder voll ist.
   Die maximal nutzbare Energie gilt gegen das Konto; abwerfbar, solange Platz für das Mindest-Aus bleibt (nicht erst, wenn voll). Der gemessene Ladeverlust (Mittel der letzten 3 vollen Ladungen) ersetzt die Eingabe.
 - **Energy account (deferrable loads):** the energy a storage lacks – grows while it is off, shrinks while recharging by the measured power above its running level × (1 − charging losses), 0 when full again.

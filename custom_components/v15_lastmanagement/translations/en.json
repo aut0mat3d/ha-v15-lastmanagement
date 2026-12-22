@@ -420,14 +420,16 @@
                 "min_on_minutes": "Minimum on time (min)",
                 "max_off_minutes": "Maximum off time (min)",
                 "max_requests_per_day": "Maximum requests per day",
-                "daily_quota_hours": "Daily quota (h)"
+                "daily_quota_hours": "Daily quota (h)",
+                "limit_priority": "Load shedding has priority"
               },
               "data_description": {
                 "min_off_minutes": "The load stays off at least this long after shedding (device protection, e.g. compressor rest).\nEmpty = 5 minutes, 0 = none.",
                 "min_on_minutes": "The load stays on at least this long after switching back on before it may be shed again.",
-                "max_off_minutes": "Per request. Afterwards the load is switched back on and is not available for shedding until the minimum on time has passed.\nWith device fallback also the hard limit in the device.",
+                "max_off_minutes": "Per shed. Then the load is switched on again (with \"Load shedding has priority\" only with enough reserve) and cannot be shed again until its minimum on time has passed.\nWithout this priority it is also the hard limit in the device if the device fallback is used.",
                 "max_requests_per_day": "How often the load may be shed per calendar day. Empty or 0 = unlimited.",
-                "daily_quota_hours": "Total off time per calendar day. Afterwards the load is not available until the next day."
+                "daily_quota_hours": "Total off time per calendar day. Afterwards the load is not available until the next day.",
+                "limit_priority": "On (default): the quarter-hour limit comes first. When the maximum off time, a quota or the usable energy is reached, V15 switches on again only once there is enough reserve. This may take longer than the maximum off time.\nOff: switch on after the maximum off time, quota or usable energy even above the limit. Recommended for fridges and for storages that supply something important."
               }
             },
             "energy_account": {
@@ -484,14 +486,16 @@
                 "min_on_minutes": "Minimum on time (min)",
                 "max_off_minutes": "Maximum off time (min)",
                 "max_requests_per_day": "Maximum requests per day",
-                "daily_quota_hours": "Daily quota (h)"
+                "daily_quota_hours": "Daily quota (h)",
+                "limit_priority": "Load shedding has priority"
               },
               "data_description": {
                 "min_off_minutes": "The load stays off at least this long after shedding (device protection, e.g. compressor rest).\nEmpty = 5 minutes, 0 = none.",
                 "min_on_minutes": "The load stays on at least this long after switching back on before it may be shed again.",
-                "max_off_minutes": "Per request. Afterwards the load is switched back on and is not available for shedding until the minimum on time has passed.\nWith device fallback also the hard limit in the device.",
+                "max_off_minutes": "Per shed. Then the load is switched on again (with \"Load shedding has priority\" only with enough reserve) and cannot be shed again until its minimum on time has passed.\nWithout this priority it is also the hard limit in the device if the device fallback is used.",
                 "max_requests_per_day": "How often the load may be shed per calendar day. Empty or 0 = unlimited.",
-                "daily_quota_hours": "Total off time per calendar day. Afterwards the load is not available until the next day."
+                "daily_quota_hours": "Total off time per calendar day. Afterwards the load is not available until the next day.",
+                "limit_priority": "On (default): the quarter-hour limit comes first. When the maximum off time, a quota or the usable energy is reached, V15 switches on again only once there is enough reserve. This may take longer than the maximum off time.\nOff: switch on after the maximum off time, quota or usable energy even above the limit. Recommended for fridges and for storages that supply something important."
               }
             },
             "energy_account": {

@@ -9,8 +9,9 @@ When shedding (``shed_block``), a load is skipped while
 * the rest of its daily quota would not last for its minimum off time:
   hours for simple loads, shed energy (Wh) for deferrable loads.
 
-While shed (``forced_restore``), a load is switched on again regardless of
-the budget once
+While shed (``forced_restore``), a load is due to be switched on again (by
+default as soon as the quarter-hour has enough reserve; regardless of the
+budget only if the owner unchecked the priority of load shedding) once
 * its maximum off time is reached,
 * its daily quota is used up,
 * the energy it lacks reaches the maximum usable energy (deferrable loads).

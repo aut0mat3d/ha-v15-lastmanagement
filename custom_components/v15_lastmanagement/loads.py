@@ -34,6 +34,8 @@ CONF_MIN_ON_MIN = "min_on_minutes"
 CONF_MAX_OFF_MIN = "max_off_minutes"
 CONF_MAX_REQUESTS = "max_requests_per_day"  # empty/0 = unlimited
 CONF_QUOTA_H = "daily_quota_hours"
+# The quarter-hour limit wins over the load's own limits (default; only False is stored).
+CONF_LIMIT_PRIORITY = "limit_priority"
 CONF_MAX_DEFICIT_WH = "max_deficit_wh"
 CONF_QUOTA_WH = "daily_quota_wh"
 CONF_LOSS_PCT = "charge_loss_percent"
@@ -48,7 +50,7 @@ SECTION_ACCOUNT = "energy_account"
 SECTION_FALLBACK = "fallback"
 SECTIONS = {
     SECTION_TIMES: (CONF_MIN_OFF_MIN, CONF_MIN_ON_MIN, CONF_MAX_OFF_MIN,
-                    CONF_MAX_REQUESTS, CONF_QUOTA_H),
+                    CONF_MAX_REQUESTS, CONF_QUOTA_H, CONF_LIMIT_PRIORITY),
     SECTION_ACCOUNT: (CONF_MAX_DEFICIT_WH, CONF_QUOTA_WH, CONF_LOSS_PCT),
     SECTION_FALLBACK: (CONF_DEVICE_FALLBACK, CONF_WATCHDOG_MIN, CONF_NON_CRITICAL),
 }
@@ -127,6 +129,8 @@ def flatten_sections(user_input):
         # Checked-by-default fields keep an explicit False ("user unchecked it").
         if data.get(key) is False and key not in DEFAULT_ON_KEYS:
             data.pop(key)
+    if data.get(CONF_LIMIT_PRIORITY) is not False:
+        data.pop(CONF_LIMIT_PRIORITY, None)
     if data.get(CONF_LOAD_TYPE, LOAD_SIMPLE) == LOAD_SIMPLE:
         data.pop(CONF_LOAD_TYPE, None)
         for key in ACCOUNT_KEYS:

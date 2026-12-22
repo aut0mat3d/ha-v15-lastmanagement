@@ -96,7 +96,8 @@ async def start(hass, freezer, plug, **details):
     entry = await setup_legacy(hass)
     first = loads_of(entry)[0]
     hass.config_entries.async_update_subentry(entry, first, data={
-        **first.data, "min_off_minutes": 1, "max_off_minutes": 30, "device_fallback": True, **details})
+        **first.data, "min_off_minutes": 1, "max_off_minutes": 30, "device_fallback": True,
+        "limit_priority": False, **details})
     await hass.async_block_till_done(wait_background_tasks=True)
     lab_switch_services(hass)
     monitor = hass.data[DOMAIN][entry.entry_id]

@@ -7,7 +7,7 @@ from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from . import device_guard as logic
 from .const import DOMAIN
 from .loads import (
-    CONF_DEVICE_FALLBACK, CONF_MAX_OFF_MIN, CONF_WATCHDOG_MIN, FALLBACK_TASMOTA,
+    CONF_DEVICE_FALLBACK, CONF_LIMIT_PRIORITY, CONF_MAX_OFF_MIN, CONF_WATCHDOG_MIN, FALLBACK_TASMOTA,
     SUBENTRY_LOAD, CONF_SWITCH, base_name, fallback_capability,
 )
 
@@ -39,6 +39,8 @@ class GuardRunner:
             monitor.guards[switch] = TasmotaGuard(
                 self.hass, switch, use_rule=bool(details.get(CONF_DEVICE_FALLBACK)),
                 max_off_min=details.get(CONF_MAX_OFF_MIN),
+                # With limit priority V15 may keep the load off longer.
+                hard_limit=details.get(CONF_LIMIT_PRIORITY) is False,
                 watchdog_min=details.get(CONF_WATCHDOG_MIN))
         # Notices about loads that were removed meanwhile.
         for domain, issue_id in list(ir.async_get(self.hass).issues):

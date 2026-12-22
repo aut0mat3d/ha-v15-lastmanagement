@@ -420,14 +420,16 @@
                 "min_on_minutes": "Mindest-Einschaltzeit (min)",
                 "max_off_minutes": "Maximale Ausschaltzeit (min)",
                 "max_requests_per_day": "Maximale Anforderungen je Tag",
-                "daily_quota_hours": "Tageskontingent (h)"
+                "daily_quota_hours": "Tageskontingent (h)",
+                "limit_priority": "Lastabwurf hat Vorrang"
               },
               "data_description": {
                 "min_off_minutes": "So lange bleibt der Verbraucher nach dem Abwerfen mindestens aus (Geräteschutz, z. B. Ruhezeit Verdichter).\nLeer = 5 Minuten, 0 = keine.",
                 "min_on_minutes": "So lange bleibt der Verbraucher nach dem Wiedereinschalten mindestens ein, bevor er erneut abgeworfen werden darf.",
-                "max_off_minutes": "Je Abwurf. Danach wird der Verbraucher wieder eingeschaltet und steht bis zum Ende der Mindest-Einschaltzeit nicht mehr zum Abwerfen zur Verfügung.\nBei Rückfallebene am Gerät auch die harte Obergrenze im Gerät.",
+                "max_off_minutes": "Je Abwurf. Danach wird der Verbraucher wieder eingeschaltet (bei „Lastabwurf hat Vorrang“ erst mit genug Reserve) und steht bis zum Ende der Mindest-Einschaltzeit nicht mehr zum Abwerfen zur Verfügung.\nOhne diesen Vorrang ist sie bei Rückfallebene am Gerät auch die harte Obergrenze im Gerät.",
                 "max_requests_per_day": "Wie oft der Verbraucher pro Kalendertag abgeworfen werden darf. Leer oder 0 = keine Obergrenze.",
-                "daily_quota_hours": "Summe der Ausschaltzeiten pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung."
+                "daily_quota_hours": "Summe der Ausschaltzeiten pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.",
+                "limit_priority": "Ein (Standard): Die Viertelstundengrenze geht vor. Ist die maximale Ausschaltzeit, ein Kontingent oder die nutzbare Energie erreicht, schaltet V15 erst wieder ein, sobald genug Reserve da ist. Das kann länger dauern als die maximale Ausschaltzeit.\nAus: Nach maximaler Ausschaltzeit, Kontingent oder nutzbarer Energie auch über der Grenze einschalten. Empfohlen für Kühlgeräte und Speicher, die etwas Wichtiges versorgen."
               }
             },
             "energy_account": {
@@ -484,14 +486,16 @@
                 "min_on_minutes": "Mindest-Einschaltzeit (min)",
                 "max_off_minutes": "Maximale Ausschaltzeit (min)",
                 "max_requests_per_day": "Maximale Anforderungen je Tag",
-                "daily_quota_hours": "Tageskontingent (h)"
+                "daily_quota_hours": "Tageskontingent (h)",
+                "limit_priority": "Lastabwurf hat Vorrang"
               },
               "data_description": {
                 "min_off_minutes": "So lange bleibt der Verbraucher nach dem Abwerfen mindestens aus (Geräteschutz, z. B. Ruhezeit Verdichter).\nLeer = 5 Minuten, 0 = keine.",
                 "min_on_minutes": "So lange bleibt der Verbraucher nach dem Wiedereinschalten mindestens ein, bevor er erneut abgeworfen werden darf.",
-                "max_off_minutes": "Je Abwurf. Danach wird der Verbraucher wieder eingeschaltet und steht bis zum Ende der Mindest-Einschaltzeit nicht mehr zum Abwerfen zur Verfügung.\nBei Rückfallebene am Gerät auch die harte Obergrenze im Gerät.",
+                "max_off_minutes": "Je Abwurf. Danach wird der Verbraucher wieder eingeschaltet (bei „Lastabwurf hat Vorrang“ erst mit genug Reserve) und steht bis zum Ende der Mindest-Einschaltzeit nicht mehr zum Abwerfen zur Verfügung.\nOhne diesen Vorrang ist sie bei Rückfallebene am Gerät auch die harte Obergrenze im Gerät.",
                 "max_requests_per_day": "Wie oft der Verbraucher pro Kalendertag abgeworfen werden darf. Leer oder 0 = keine Obergrenze.",
-                "daily_quota_hours": "Summe der Ausschaltzeiten pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung."
+                "daily_quota_hours": "Summe der Ausschaltzeiten pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.",
+                "limit_priority": "Ein (Standard): Die Viertelstundengrenze geht vor. Ist die maximale Ausschaltzeit, ein Kontingent oder die nutzbare Energie erreicht, schaltet V15 erst wieder ein, sobald genug Reserve da ist. Das kann länger dauern als die maximale Ausschaltzeit.\nAus: Nach maximaler Ausschaltzeit, Kontingent oder nutzbarer Energie auch über der Grenze einschalten. Empfohlen für Kühlgeräte und Speicher, die etwas Wichtiges versorgen."
               }
             },
             "energy_account": {

@@ -632,7 +632,7 @@ async def test_step3_max_off_min_on_and_requests(hass: HomeAssistant, freezer):
     entry = await setup_legacy(hass)
     first = loads_of(entry)[0]
     hass.config_entries.async_update_subentry(entry, first, data={
-        **first.data, "min_off_minutes": 2, "min_on_minutes": 1, "max_off_minutes": 4,
+        **first.data, "min_off_minutes": 2, "min_on_minutes": 1, "max_off_minutes": 4, "limit_priority": False,
         "max_requests_per_day": 1})
     await hass.async_block_till_done()
     monitor = hass.data[DOMAIN][entry.entry_id]
@@ -665,7 +665,7 @@ async def test_step3_quota_hours_and_midnight(hass: HomeAssistant, freezer):
     entry = await setup_legacy(hass)
     first = loads_of(entry)[0]
     hass.config_entries.async_update_subentry(entry, first, data={
-        **first.data, "min_off_minutes": 1, "daily_quota_hours": 0.05})  # 3 minutes
+        **first.data, "min_off_minutes": 1, "daily_quota_hours": 0.05, "limit_priority": False})  # 3 minutes
     await hass.async_block_till_done()
     monitor = hass.data[DOMAIN][entry.entry_id]
     # After setup: the switch platform registers HA's own switch services.
@@ -771,7 +771,7 @@ async def test_shed_load_is_kept_across_reload(hass: HomeAssistant, freezer):
     entry = await setup_legacy(hass)
     first = loads_of(entry)[0]
     hass.config_entries.async_update_subentry(entry, first, data={
-        **first.data, "min_off_minutes": 1, "max_off_minutes": 5})
+        **first.data, "min_off_minutes": 1, "max_off_minutes": 5, "limit_priority": False})
     await hass.async_block_till_done()
     monitor = hass.data[DOMAIN][entry.entry_id]
     lab_switch_services(hass)
@@ -791,3 +791,45 @@ async def test_shed_load_is_kept_across_reload(hass: HomeAssistant, freezer):
     assert hass.states.get(SW[0]).state == "on"   # max off 5 min, also in trial
     assert hass.states.get(SW[1]).state == "off"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_limit_has_priority_over_maximum_off_time(hass: HomeAssistant, freezer):
+    """Default: after the maximum off time V15 waits for enough reserve."""
+    from datetime import datetime, timezone
+    start = datetime(2026, 12, 21, 21, 0, 2, tzinfo=timezone.utc)
+    freezer.move_to(start)
+    entry = await setup_legacy(hass)
+    first = loads_of(entry)[0]
+    hass.config_entries.async_update_subentry(entry, first, data={
+        **first.data, "min_off_minutes": 1, "max_off_minutes": 3})
+    await hass.async_block_till_done()
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    lab_switch_services(hass)
+    await monitor.async_set_operating_mode("active")
+    t = await drive(hass, freezer, start, 90)
+    assert hass.states.get(SW[0]).state == "off"
+    t = await drive(hass, freezer, t, 5 * 60)             # still far above the limit
+    assert hass.states.get(SW[0]).state == "off"
+    assert monitor.load_overview()[SW[0]]["waiting_for_reserve"] == "max_off"
+    await monitor.async_set_operating_mode("trial")       # own limits work in trial mode too
+    hass.config_entries.async_get_entry(entry.entry_id)
+    monitor._reserve_for = lambda *args: True             # reserve is there
+    await drive(hass, freezer, t, 20)
+    assert hass.states.get(SW[0]).state == "on"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def test_reserve_check():
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from custom_components.v15_lastmanagement.coordinator import V15Monitor
+    monitor = SimpleNamespace(_restore_power=lambda s: 100.0, config={CONF_RESTORE_MARGIN: 200})
+    now = datetime(2026, 12, 21, 21, 5, tzinfo=timezone.utc)
+    ok = {"at_risk": False, "budget_kw": 1.0}
+    check = lambda *a: V15Monitor._reserve_for(monitor, "x", *a)  # noqa: E731
+    assert check(now, 700.0, ok, True)
+    assert not check(now, 701.0, ok, True)                # 100 W load + 200 W margin
+    assert not check(now, 100.0, ok, False)               # not trusted
+    assert not check(now, None, ok, True)
+    assert not check(now, 100.0, {**ok, "at_risk": True}, True)
+    assert not check(now.replace(minute=14), 100.0, ok, True)  # just before the reset

@@ -23,11 +23,12 @@ SCRIPT_CHECK = ('import string;var f=open("/autoexec.be");var s=f.read();f.close
 class TasmotaGuard:
     """Fallback rule, watchdog setting and checks of one Tasmota relay."""
 
-    def __init__(self, hass, switch, *, use_rule, max_off_min, watchdog_min):
+    def __init__(self, hass, switch, *, use_rule, max_off_min, watchdog_min, hard_limit=True):
         self.hass = hass
         self.switch = switch
         self.use_rule = use_rule
         self.max_off_min = max_off_min
+        self.hard_limit = hard_limit          # maximum off time also enforced by the device
         self.watchdog_min = watchdog_min      # None = leave as it is on the device
         self.status = logic.STATUS_PENDING
         self.plan = None
@@ -241,7 +242,7 @@ class TasmotaGuard:
         """Before switching off: start both timers. Not confirmed -> False,
         the load must stay on."""
         if not self.ready or not await self._set_timers(
-                logic.LEASE_S, logic.limit_seconds(self.max_off_min)):
+                logic.LEASE_S, logic.limit_seconds(self.max_off_min) if self.hard_limit else 0):
             if self.ready:
                 self.status = logic.STATUS_UNREACHABLE
                 self.failures = 1
