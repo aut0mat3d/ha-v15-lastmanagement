@@ -384,7 +384,7 @@
           "data_description": {
             "switch_entity": "Switch that V15 may turn off.",
             "priority": "1 = shed first. Equal values are ordered alphabetically by name, as in the list.",
-            "load_type": "Simple: shedding means doing without (heating element, ventilation).\nDeferrable: shedding means postponing – the device catches up afterwards (power station, battery charger, fridge, water heater). Needs a power sensor.",
+            "load_type": "Simple: shedding means doing without (heating element, ventilation).\nDeferrable: shedding means postponing – the device catches up afterwards (power station, dishwasher, fridge, water heater). Needs a power sensor.",
             "power_sensor": "Measures the actual power of this load (W or kW). Never the grid sensor; one sensor per load."
           }
         },
@@ -405,7 +405,7 @@
           "data_description": {
             "switch_entity": "Switch that V15 may turn off.",
             "priority": "1 = shed first. Equal values are ordered alphabetically by name, as in the list.",
-            "load_type": "Simple: shedding means doing without (heating element, ventilation).\nDeferrable: shedding means postponing – the device catches up afterwards (power station, battery charger, fridge, water heater). Needs a power sensor.",
+            "load_type": "Simple: shedding means doing without (heating element, ventilation).\nDeferrable: shedding means postponing – the device catches up afterwards (power station, dishwasher, fridge, water heater). Needs a power sensor.",
             "power_sensor": "Measures the actual power of this load (W or kW). Never the grid sensor; one sensor per load.",
             "shed_watts": "Power in normal operation – not the startup peak (the 15-minute average is what counts).\nAlso used for switching back on if nothing is entered there.",
             "shed_from_measurement": "With a power sensor: V15 uses the measured or learned power; the entered value stays the fallback.\nWithout an entered value the load is used only once a plausible reading exists.",
@@ -416,7 +416,7 @@
           "sections": {
             "times": {
               "name": "Times and limits",
-              "description": "Empty = no limit; except the minimum off time: empty = 5 minutes.",
+              "description": "When and for how long V15 may switch this load off. Each field explains what leaving it empty means.",
               "data": {
                 "min_off_minutes": "Minimum off time (min)",
                 "min_on_minutes": "Minimum on time (min)",
@@ -427,10 +427,10 @@
               },
               "data_description": {
                 "min_off_minutes": "The load stays off at least this long after shedding (device protection, e.g. compressor rest).\nEmpty = 5 minutes, 0 = none.",
-                "min_on_minutes": "The load stays on at least this long after switching back on before it may be shed again.",
-                "max_off_minutes": "Per shed. Then the load is switched on again (with \"Load shedding has priority\" only with enough reserve) and cannot be shed again until its minimum on time has passed.\nWithout this priority it is also the hard limit in the device if the device fallback is used.",
+                "min_on_minutes": "The load stays on at least this long after switching back on before it may be shed again.\nEmpty or 0 = none, it may be shed again at once.",
+                "max_off_minutes": "Per shed. Then the load is switched on again (with \"Load shedding has priority\" only with enough reserve) and cannot be shed again until its minimum on time has passed.\nWithout this priority it is also the hard limit in the device if the device fallback is used.\nEmpty = no limit: it stays off until there is enough reserve.",
                 "max_requests_per_day": "How often the load may be shed per calendar day. Empty or 0 = unlimited.",
-                "daily_quota_hours": "Total off time per calendar day. Afterwards the load is not available until the next day.",
+                "daily_quota_hours": "Total off time per calendar day. Afterwards the load is not available until the next day.\nEmpty = no limit.",
                 "limit_priority": "On (default): the quarter-hour limit comes first. When the maximum off time, a quota or the usable energy is reached, V15 switches on again only once there is enough reserve. This may take longer than the maximum off time.\nOff: switch on after the maximum off time, quota or usable energy even above the limit. Recommended for fridges and for storages that supply something important."
               }
             },
@@ -443,9 +443,9 @@
                 "charge_loss_percent": "Charging losses (%)"
               },
               "data_description": {
-                "max_deficit_wh": "The most energy that may be used, e.g. 250 Wh of a 512 Wh power station – the rest stays reserve.\nCounted is the energy at the socket. Conversion losses inside the storage (inverter, charging) are not included – plan reserve for them.\nWhen the value is reached, the load is switched back on.",
-                "daily_quota_wh": "Shed energy per calendar day. Afterwards the load is not available until the next day.",
-                "charge_loss_percent": "Estimated losses when recharging (starting value).\nAfter the first full charge V15 uses the measured value (mean of the last 3 charges).\nTypical: power station 25 %, battery charger 15 %, fridge/water heater 0 %."
+                "max_deficit_wh": "The most energy that may be used, e.g. 250 Wh of a 512 Wh power station – the rest stays reserve.\nCounted is the energy at the socket. Conversion losses inside the storage (inverter, charging) are not included – plan reserve for them.\nWhen the value is reached, the load is switched back on.\nEmpty = no limit by energy, then a maximum off time is required.",
+                "daily_quota_wh": "Shed energy per calendar day. Afterwards the load is not available until the next day.\nEmpty = no limit.",
+                "charge_loss_percent": "Estimated losses when recharging (starting value).\nAfter the first full charge V15 uses the measured value (mean of the last 3 charges).\nTypical: power station 25 %, dishwasher/fridge/water heater 0 %."
               }
             },
             "fallback": {
@@ -459,7 +459,7 @@
               "data_description": {
                 "device_fallback": "Tasmota only.\nWhen shedding, V15 gives a permission of 10 minutes and keeps renewing it. For this V15 writes a rule into a free rule slot of the plug; your own rules stay unchanged. Needs a maximum off time.",
                 "watchdog_minutes": "The V15 watchdog script on the plug switches on after this time – no matter who switched off, also after switching off by hand.\n0 = watchdog off. Empty = the setting on the plug stays.\nMust be above the maximum off time.",
-                "non_critical": "Required for new loads without device fallback, e.g. a heating element.\nNot for fridges or devices that supply something important."
+                "non_critical": "Already checked for new loads without device fallback (e.g. Zigbee).\nIf Home Assistant fails while the load is shed, it stays off until somebody switches it on.\nNot suitable for fridges or devices that supply something important – better use a plug with device fallback there."
               }
             }
           }
@@ -484,7 +484,7 @@
           "sections": {
             "times": {
               "name": "Times and limits",
-              "description": "Empty = no limit; except the minimum off time: empty = 5 minutes.",
+              "description": "When and for how long V15 may switch this load off. Each field explains what leaving it empty means.",
               "data": {
                 "min_off_minutes": "Minimum off time (min)",
                 "min_on_minutes": "Minimum on time (min)",
@@ -495,10 +495,10 @@
               },
               "data_description": {
                 "min_off_minutes": "The load stays off at least this long after shedding (device protection, e.g. compressor rest).\nEmpty = 5 minutes, 0 = none.",
-                "min_on_minutes": "The load stays on at least this long after switching back on before it may be shed again.",
-                "max_off_minutes": "Per shed. Then the load is switched on again (with \"Load shedding has priority\" only with enough reserve) and cannot be shed again until its minimum on time has passed.\nWithout this priority it is also the hard limit in the device if the device fallback is used.",
+                "min_on_minutes": "The load stays on at least this long after switching back on before it may be shed again.\nEmpty or 0 = none, it may be shed again at once.",
+                "max_off_minutes": "Per shed. Then the load is switched on again (with \"Load shedding has priority\" only with enough reserve) and cannot be shed again until its minimum on time has passed.\nWithout this priority it is also the hard limit in the device if the device fallback is used.\nEmpty = no limit: it stays off until there is enough reserve.",
                 "max_requests_per_day": "How often the load may be shed per calendar day. Empty or 0 = unlimited.",
-                "daily_quota_hours": "Total off time per calendar day. Afterwards the load is not available until the next day.",
+                "daily_quota_hours": "Total off time per calendar day. Afterwards the load is not available until the next day.\nEmpty = no limit.",
                 "limit_priority": "On (default): the quarter-hour limit comes first. When the maximum off time, a quota or the usable energy is reached, V15 switches on again only once there is enough reserve. This may take longer than the maximum off time.\nOff: switch on after the maximum off time, quota or usable energy even above the limit. Recommended for fridges and for storages that supply something important."
               }
             },
@@ -511,9 +511,9 @@
                 "charge_loss_percent": "Charging losses (%)"
               },
               "data_description": {
-                "max_deficit_wh": "The most energy that may be used, e.g. 250 Wh of a 512 Wh power station – the rest stays reserve.\nCounted is the energy at the socket. Conversion losses inside the storage (inverter, charging) are not included – plan reserve for them.\nWhen the value is reached, the load is switched back on.",
-                "daily_quota_wh": "Shed energy per calendar day. Afterwards the load is not available until the next day.",
-                "charge_loss_percent": "Estimated losses when recharging (starting value).\nAfter the first full charge V15 uses the measured value (mean of the last 3 charges).\nTypical: power station 25 %, battery charger 15 %, fridge/water heater 0 %."
+                "max_deficit_wh": "The most energy that may be used, e.g. 250 Wh of a 512 Wh power station – the rest stays reserve.\nCounted is the energy at the socket. Conversion losses inside the storage (inverter, charging) are not included – plan reserve for them.\nWhen the value is reached, the load is switched back on.\nEmpty = no limit by energy, then a maximum off time is required.",
+                "daily_quota_wh": "Shed energy per calendar day. Afterwards the load is not available until the next day.\nEmpty = no limit.",
+                "charge_loss_percent": "Estimated losses when recharging (starting value).\nAfter the first full charge V15 uses the measured value (mean of the last 3 charges).\nTypical: power station 25 %, dishwasher/fridge/water heater 0 %."
               }
             },
             "fallback": {
@@ -527,7 +527,7 @@
               "data_description": {
                 "device_fallback": "Tasmota only.\nWhen shedding, V15 gives a permission of 10 minutes and keeps renewing it. For this V15 writes a rule into a free rule slot of the plug; your own rules stay unchanged. Needs a maximum off time.",
                 "watchdog_minutes": "The V15 watchdog script on the plug switches on after this time – no matter who switched off, also after switching off by hand.\n0 = watchdog off. Empty = the setting on the plug stays.\nMust be above the maximum off time.",
-                "non_critical": "Required for new loads without device fallback, e.g. a heating element.\nNot for fridges or devices that supply something important."
+                "non_critical": "Already checked for new loads without device fallback (e.g. Zigbee).\nIf Home Assistant fails while the load is shed, it stays off until somebody switches it on.\nNot suitable for fridges or devices that supply something important – better use a plug with device fallback there."
               }
             }
           }

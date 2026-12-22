@@ -384,7 +384,7 @@
           "data_description": {
             "switch_entity": "Schalter, den V15 ausschalten darf.",
             "priority": "1 = wird zuerst abgeworfen. Bei gleichen Werten gilt die alphabetische Reihenfolge der Namen, wie in der Liste.",
-            "load_type": "Einfach: Abwerfen heißt Verzicht (Heizpatrone, Lüftung).\nNachholend: Abwerfen heißt Verschieben – das Gerät holt die Energie danach nach (Powerstation, Akku-Lader, Kühlgerät, Boiler). Braucht einen Leistungssensor.",
+            "load_type": "Einfach: Abwerfen heißt Verzicht (Heizpatrone, Lüftung).\nNachholend: Abwerfen heißt Verschieben – das Gerät holt die Energie danach nach (Powerstation, Geschirrspüler, Kühlgerät, Boiler). Braucht einen Leistungssensor.",
             "power_sensor": "Misst die tatsächliche Leistung dieses Verbrauchers (W oder kW). Nie der Netzsensor; je Verbraucher ein eigener Sensor."
           }
         },
@@ -405,7 +405,7 @@
           "data_description": {
             "switch_entity": "Schalter, den V15 ausschalten darf.",
             "priority": "1 = wird zuerst abgeworfen. Bei gleichen Werten gilt die alphabetische Reihenfolge der Namen, wie in der Liste.",
-            "load_type": "Einfach: Abwerfen heißt Verzicht (Heizpatrone, Lüftung).\nNachholend: Abwerfen heißt Verschieben – das Gerät holt die Energie danach nach (Powerstation, Akku-Lader, Kühlgerät, Boiler). Braucht einen Leistungssensor.",
+            "load_type": "Einfach: Abwerfen heißt Verzicht (Heizpatrone, Lüftung).\nNachholend: Abwerfen heißt Verschieben – das Gerät holt die Energie danach nach (Powerstation, Geschirrspüler, Kühlgerät, Boiler). Braucht einen Leistungssensor.",
             "power_sensor": "Misst die tatsächliche Leistung dieses Verbrauchers (W oder kW). Nie der Netzsensor; je Verbraucher ein eigener Sensor.",
             "shed_watts": "Leistung im normalen Betrieb – keine Anlaufspitze (es zählt der Viertelstunden-Mittelwert).\nGilt auch für das Wiedereinschalten, wenn dort nichts eingetragen ist.",
             "shed_from_measurement": "Mit Leistungssensor: V15 verwendet die gemessene bzw. gelernte Leistung, die Eingabe bleibt Rückfallwert.\nOhne Eingabe wird der Verbraucher erst genutzt, wenn ein plausibler Messwert vorliegt.",
@@ -416,7 +416,7 @@
           "sections": {
             "times": {
               "name": "Zeiten und Grenzen",
-              "description": "Leer = keine Grenze; Ausnahme Mindest-Ausschaltzeit: leer = 5 Minuten.",
+              "description": "Wann und wie lange V15 diesen Verbraucher ausschalten darf. Was ein leeres Feld bedeutet, steht beim jeweiligen Feld.",
               "data": {
                 "min_off_minutes": "Mindest-Ausschaltzeit (min)",
                 "min_on_minutes": "Mindest-Einschaltzeit (min)",
@@ -427,10 +427,10 @@
               },
               "data_description": {
                 "min_off_minutes": "So lange bleibt der Verbraucher nach dem Abwerfen mindestens aus (Geräteschutz, z. B. Ruhezeit Verdichter).\nLeer = 5 Minuten, 0 = keine.",
-                "min_on_minutes": "So lange bleibt der Verbraucher nach dem Wiedereinschalten mindestens ein, bevor er erneut abgeworfen werden darf.",
-                "max_off_minutes": "Je Abwurf. Danach wird der Verbraucher wieder eingeschaltet (bei „Lastabwurf hat Vorrang“ erst mit genug Reserve) und steht bis zum Ende der Mindest-Einschaltzeit nicht mehr zum Abwerfen zur Verfügung.\nOhne diesen Vorrang ist sie bei Rückfallebene am Gerät auch die harte Obergrenze im Gerät.",
+                "min_on_minutes": "So lange bleibt der Verbraucher nach dem Wiedereinschalten mindestens ein, bevor er erneut abgeworfen werden darf.\nLeer oder 0 = keine, er darf sofort wieder abgeworfen werden.",
+                "max_off_minutes": "Je Abwurf. Danach wird der Verbraucher wieder eingeschaltet (bei „Lastabwurf hat Vorrang“ erst mit genug Reserve) und steht bis zum Ende der Mindest-Einschaltzeit nicht mehr zum Abwerfen zur Verfügung.\nOhne diesen Vorrang ist sie bei Rückfallebene am Gerät auch die harte Obergrenze im Gerät.\nLeer = keine Obergrenze: Er bleibt aus, bis genug Reserve da ist.",
                 "max_requests_per_day": "Wie oft der Verbraucher pro Kalendertag abgeworfen werden darf. Leer oder 0 = keine Obergrenze.",
-                "daily_quota_hours": "Summe der Ausschaltzeiten pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.",
+                "daily_quota_hours": "Summe der Ausschaltzeiten pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.\nLeer = keine Obergrenze.",
                 "limit_priority": "Ein (Standard): Die Viertelstundengrenze geht vor. Ist die maximale Ausschaltzeit, ein Kontingent oder die nutzbare Energie erreicht, schaltet V15 erst wieder ein, sobald genug Reserve da ist. Das kann länger dauern als die maximale Ausschaltzeit.\nAus: Nach maximaler Ausschaltzeit, Kontingent oder nutzbarer Energie auch über der Grenze einschalten. Empfohlen für Kühlgeräte und Speicher, die etwas Wichtiges versorgen."
               }
             },
@@ -443,9 +443,9 @@
                 "charge_loss_percent": "Ladeverluste (%)"
               },
               "data_description": {
-                "max_deficit_wh": "Wie viel Energie maximal genutzt werden darf, z. B. 250 Wh einer 512-Wh-Powerstation – der Rest bleibt Reserve.\nGezählt wird die Energie an der Steckdose. Wandlungsverluste im Speicher (Wechselrichter, Laden) sind nicht enthalten – dafür Reserve einplanen.\nWird der Wert erreicht, wird der Verbraucher wieder eingeschaltet.",
-                "daily_quota_wh": "Abgeworfene Energie pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.",
-                "charge_loss_percent": "Geschätzte Verluste beim Nachladen (Startwert).\nNach der ersten vollen Ladung rechnet V15 mit dem gemessenen Wert (Mittel der letzten 3 Ladungen).\nRichtwerte: Powerstation 25 %, Akku-Lader 15 %, Kühlgerät/Boiler 0 %."
+                "max_deficit_wh": "Wie viel Energie maximal genutzt werden darf, z. B. 250 Wh einer 512-Wh-Powerstation – der Rest bleibt Reserve.\nGezählt wird die Energie an der Steckdose. Wandlungsverluste im Speicher (Wechselrichter, Laden) sind nicht enthalten – dafür Reserve einplanen.\nWird der Wert erreicht, wird der Verbraucher wieder eingeschaltet.\nLeer = keine Grenze nach Energie, dann ist eine maximale Ausschaltzeit nötig.",
+                "daily_quota_wh": "Abgeworfene Energie pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.\nLeer = keine Obergrenze.",
+                "charge_loss_percent": "Geschätzte Verluste beim Nachladen (Startwert).\nNach der ersten vollen Ladung rechnet V15 mit dem gemessenen Wert (Mittel der letzten 3 Ladungen).\nRichtwerte: Powerstation 25 %, Geschirrspüler/Kühlgerät/Boiler 0 %."
               }
             },
             "fallback": {
@@ -459,7 +459,7 @@
               "data_description": {
                 "device_fallback": "Nur Tasmota.\nV15 gibt beim Abwerfen eine Erlaubnis von 10 Minuten und erneuert sie laufend. Dafür schreibt V15 eine Regel in einen freien Regelplatz der Steckdose; eigene Regeln bleiben unverändert. Braucht eine maximale Ausschaltzeit.",
                 "watchdog_minutes": "Das V15-Wächter-Skript auf der Steckdose schaltet nach dieser Zeit ein – egal wer ausgeschaltet hat, auch nach Ausschalten von Hand.\n0 = Wächter aus. Leer = Einstellung auf der Steckdose bleibt.\nMuss über der maximalen Ausschaltzeit liegen.",
-                "non_critical": "Pflicht für neue Verbraucher ohne Rückfallebene am Gerät, z. B. Heizpatrone.\nNicht für Kühlgeräte oder Geräte, die etwas Wichtiges versorgen."
+                "non_critical": "Bei neuen Verbrauchern ohne Rückfallebene am Gerät (z. B. Zigbee) bereits angehakt.\nFällt Home Assistant aus, während der Verbraucher abgeworfen ist, bleibt er aus, bis ihn jemand einschaltet.\nNicht geeignet für Kühlgeräte oder Geräte, die etwas Wichtiges versorgen – dort besser eine Steckdose mit Rückfallebene verwenden."
               }
             }
           }
@@ -484,7 +484,7 @@
           "sections": {
             "times": {
               "name": "Zeiten und Grenzen",
-              "description": "Leer = keine Grenze; Ausnahme Mindest-Ausschaltzeit: leer = 5 Minuten.",
+              "description": "Wann und wie lange V15 diesen Verbraucher ausschalten darf. Was ein leeres Feld bedeutet, steht beim jeweiligen Feld.",
               "data": {
                 "min_off_minutes": "Mindest-Ausschaltzeit (min)",
                 "min_on_minutes": "Mindest-Einschaltzeit (min)",
@@ -495,10 +495,10 @@
               },
               "data_description": {
                 "min_off_minutes": "So lange bleibt der Verbraucher nach dem Abwerfen mindestens aus (Geräteschutz, z. B. Ruhezeit Verdichter).\nLeer = 5 Minuten, 0 = keine.",
-                "min_on_minutes": "So lange bleibt der Verbraucher nach dem Wiedereinschalten mindestens ein, bevor er erneut abgeworfen werden darf.",
-                "max_off_minutes": "Je Abwurf. Danach wird der Verbraucher wieder eingeschaltet (bei „Lastabwurf hat Vorrang“ erst mit genug Reserve) und steht bis zum Ende der Mindest-Einschaltzeit nicht mehr zum Abwerfen zur Verfügung.\nOhne diesen Vorrang ist sie bei Rückfallebene am Gerät auch die harte Obergrenze im Gerät.",
+                "min_on_minutes": "So lange bleibt der Verbraucher nach dem Wiedereinschalten mindestens ein, bevor er erneut abgeworfen werden darf.\nLeer oder 0 = keine, er darf sofort wieder abgeworfen werden.",
+                "max_off_minutes": "Je Abwurf. Danach wird der Verbraucher wieder eingeschaltet (bei „Lastabwurf hat Vorrang“ erst mit genug Reserve) und steht bis zum Ende der Mindest-Einschaltzeit nicht mehr zum Abwerfen zur Verfügung.\nOhne diesen Vorrang ist sie bei Rückfallebene am Gerät auch die harte Obergrenze im Gerät.\nLeer = keine Obergrenze: Er bleibt aus, bis genug Reserve da ist.",
                 "max_requests_per_day": "Wie oft der Verbraucher pro Kalendertag abgeworfen werden darf. Leer oder 0 = keine Obergrenze.",
-                "daily_quota_hours": "Summe der Ausschaltzeiten pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.",
+                "daily_quota_hours": "Summe der Ausschaltzeiten pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.\nLeer = keine Obergrenze.",
                 "limit_priority": "Ein (Standard): Die Viertelstundengrenze geht vor. Ist die maximale Ausschaltzeit, ein Kontingent oder die nutzbare Energie erreicht, schaltet V15 erst wieder ein, sobald genug Reserve da ist. Das kann länger dauern als die maximale Ausschaltzeit.\nAus: Nach maximaler Ausschaltzeit, Kontingent oder nutzbarer Energie auch über der Grenze einschalten. Empfohlen für Kühlgeräte und Speicher, die etwas Wichtiges versorgen."
               }
             },
@@ -511,9 +511,9 @@
                 "charge_loss_percent": "Ladeverluste (%)"
               },
               "data_description": {
-                "max_deficit_wh": "Wie viel Energie maximal genutzt werden darf, z. B. 250 Wh einer 512-Wh-Powerstation – der Rest bleibt Reserve.\nGezählt wird die Energie an der Steckdose. Wandlungsverluste im Speicher (Wechselrichter, Laden) sind nicht enthalten – dafür Reserve einplanen.\nWird der Wert erreicht, wird der Verbraucher wieder eingeschaltet.",
-                "daily_quota_wh": "Abgeworfene Energie pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.",
-                "charge_loss_percent": "Geschätzte Verluste beim Nachladen (Startwert).\nNach der ersten vollen Ladung rechnet V15 mit dem gemessenen Wert (Mittel der letzten 3 Ladungen).\nRichtwerte: Powerstation 25 %, Akku-Lader 15 %, Kühlgerät/Boiler 0 %."
+                "max_deficit_wh": "Wie viel Energie maximal genutzt werden darf, z. B. 250 Wh einer 512-Wh-Powerstation – der Rest bleibt Reserve.\nGezählt wird die Energie an der Steckdose. Wandlungsverluste im Speicher (Wechselrichter, Laden) sind nicht enthalten – dafür Reserve einplanen.\nWird der Wert erreicht, wird der Verbraucher wieder eingeschaltet.\nLeer = keine Grenze nach Energie, dann ist eine maximale Ausschaltzeit nötig.",
+                "daily_quota_wh": "Abgeworfene Energie pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.\nLeer = keine Obergrenze.",
+                "charge_loss_percent": "Geschätzte Verluste beim Nachladen (Startwert).\nNach der ersten vollen Ladung rechnet V15 mit dem gemessenen Wert (Mittel der letzten 3 Ladungen).\nRichtwerte: Powerstation 25 %, Geschirrspüler/Kühlgerät/Boiler 0 %."
               }
             },
             "fallback": {
@@ -527,7 +527,7 @@
               "data_description": {
                 "device_fallback": "Nur Tasmota.\nV15 gibt beim Abwerfen eine Erlaubnis von 10 Minuten und erneuert sie laufend. Dafür schreibt V15 eine Regel in einen freien Regelplatz der Steckdose; eigene Regeln bleiben unverändert. Braucht eine maximale Ausschaltzeit.",
                 "watchdog_minutes": "Das V15-Wächter-Skript auf der Steckdose schaltet nach dieser Zeit ein – egal wer ausgeschaltet hat, auch nach Ausschalten von Hand.\n0 = Wächter aus. Leer = Einstellung auf der Steckdose bleibt.\nMuss über der maximalen Ausschaltzeit liegen.",
-                "non_critical": "Pflicht für neue Verbraucher ohne Rückfallebene am Gerät, z. B. Heizpatrone.\nNicht für Kühlgeräte oder Geräte, die etwas Wichtiges versorgen."
+                "non_critical": "Bei neuen Verbrauchern ohne Rückfallebene am Gerät (z. B. Zigbee) bereits angehakt.\nFällt Home Assistant aus, während der Verbraucher abgeworfen ist, bleibt er aus, bis ihn jemand einschaltet.\nNicht geeignet für Kühlgeräte oder Geräte, die etwas Wichtiges versorgen – dort besser eine Steckdose mit Rückfallebene verwenden."
               }
             }
           }

@@ -35,6 +35,8 @@ Work in progress on branch `feature/3b-load-types`.
 - **Device fallback (Tasmota, via MQTT):** before switching off, V15 starts two timers in the plug: a permission of 10 minutes that V15 keeps renewing, and the maximum off time as a fixed limit.
   If Home Assistant or the network fails, the plug switches on by itself. A load switched off by hand stays off. If the plug does not confirm the timers, the load is not switched off.
   V15 only uses a free rule slot and free timers; your own rules stay unchanged. Shelly is not built yet and therefore not offered – testers wanted: `docs/SHELLY_FALLBACK_TESTS.md`.
+- **„Unkritisch“** ist bei neuen Verbrauchern ohne Rückfallebene am Gerät bereits angehakt; der Hilfetext nennt das Risiko. Die Bedeutung leerer Felder steht jetzt beim jeweiligen Feld.
+- **"Non-critical"** is already checked for new loads without device fallback; the help text names the risk. What an empty field means is now explained at each field.
 - **Prüfung der Steckdose:** Regeln, Zeitschaltuhren, PulseTime, PowerOnState und Skripte, die V15 stören können, erscheinen unter „Reparaturen“ mit Link zum Gerät; ebenso fehlender Regelplatz und Verbraucher, die mehrfach von anderer Stelle eingeschaltet werden.
 - **Plug check:** rules, timers, PulseTime, PowerOnState and scripts that may interfere with V15 appear under "Repairs" with a link to the device; so do a missing rule slot and loads repeatedly switched on by something else.
 - **Wächter-Skript je Verbraucher einstellbar** (0 = aus), wenn `v15_watchdog.be` auf der Steckdose läuft.

@@ -324,6 +324,7 @@ async def test_page_two_depends_on_type_and_device(hass: HomeAssistant):
     assert result["step_id"] == "details"
     assert "energy_account" not in _keys(result)
     assert _keys(result, "fallback") == {"non_critical"}
+    assert _field(result, "non_critical", "fallback").default() is True   # adding works at once
     assert result["description_placeholders"]["fallback"] == "–"
     # Deferrable load on a Tasmota plug: both appear.
     result = await configure((await _start(hass, entry))["flow_id"], {
@@ -331,6 +332,7 @@ async def test_page_two_depends_on_type_and_device(hass: HomeAssistant):
         "power_sensor": "sensor.ts_power"})
     assert "energy_account" in _keys(result)
     assert _keys(result, "fallback") == {"device_fallback", "non_critical"}
+    assert _field(result, "non_critical", "fallback").default() is False
     assert result["description_placeholders"]["fallback"] == "Tasmota (RuleTimer)"
     assert _field(result, "charge_loss_percent", "energy_account").default() == 25
     assert _field(result, "device_fallback", "fallback").default() is True

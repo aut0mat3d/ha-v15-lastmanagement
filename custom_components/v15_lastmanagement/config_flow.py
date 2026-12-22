@@ -741,8 +741,10 @@ def load_details_schema(values, *, new, deferrable, capability, watchdog=None):
         # Only with V15's watchdog script on the device; shows its present time.
         guard[vol.Optional(CONF_WATCHDOG_MIN, description={
                 "suggested_value": fallback.get(CONF_WATCHDOG_MIN, watchdog)})] = _box(0, 1440, 1, "min")
-    guard[vol.Optional(CONF_NON_CRITICAL,
-                       default=bool(fallback.get(CONF_NON_CRITICAL)))] = BooleanSelector()
+    # New loads without device fallback: checked, so that adding works at once;
+    # the text explains the risk. Existing loads show what is stored.
+    guard[vol.Optional(CONF_NON_CRITICAL, default=bool(fallback.get(
+        CONF_NON_CRITICAL, new and capability == FALLBACK_NONE)))] = BooleanSelector()
     fields[vol.Optional(SECTION_FALLBACK)] = section(vol.Schema(guard), {"collapsed": False})
     return vol.Schema(fields)
 
