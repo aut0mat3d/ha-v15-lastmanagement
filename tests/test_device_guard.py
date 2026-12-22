@@ -29,6 +29,12 @@ class TestPlan(unittest.TestCase):
         found[3]["enabled"] = False
         self.assertTrue(guard.plan_rule(found, 1)["write"])
 
+    def test_first_version_of_the_rule_is_upgraded(self):
+        old = "ON Rules#Timer=7 DO Power1 ON ENDON ON Rules#Timer=8 DO Power1 ON ENDON"
+        self.assertEqual(guard.plan_rule(rules(BUTTON, old, ""), 1),
+                         {"slot": 2, "lease": 7, "limit": 8, "write": True})
+        self.assertEqual(guard.rule_conflicts(guard.rule_text(1, 7, 8), 1), [])
+
     def test_no_slot(self):
         self.assertIsNone(guard.plan_rule(rules("a", "b", "c"), 1))
 

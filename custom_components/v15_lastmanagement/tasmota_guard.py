@@ -13,6 +13,7 @@ from . import device_guard as logic
 _LOGGER = logging.getLogger(__name__)
 
 REPLY_TIMEOUT_S = 4
+CONTACT_ATTEMPTS = 3      # HA subscribes with a delay: the first reply may get lost
 DISCOVERY_TIMEOUT_S = 5
 # Only reads the file on the device: does the start script switch relays?
 SCRIPT_CHECK = ('import string;var f=open("/autoexec.be");var s=f.read();f.close();'
@@ -147,6 +148,11 @@ class TasmotaGuard:
         if not await self._connect():
             return (self.status if self.status == logic.STATUS_UNSUPPORTED
                     else logic.STATUS_UNREACHABLE)
+        for _ in range(CONTACT_ATTEMPTS):
+            if await self._command("Rule1") is not None:
+                break
+        else:
+            return logic.STATUS_UNREACHABLE
         rules = await self._read_rules()
         if rules is None:
             return logic.STATUS_UNREACHABLE

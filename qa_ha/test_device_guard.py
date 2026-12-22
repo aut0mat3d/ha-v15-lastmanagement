@@ -7,7 +7,7 @@ import pytest
 from homeassistant.config_entries import SOURCE_RECONFIGURE
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 
-from custom_components.v15_lastmanagement import tasmota_guard
+from custom_components.v15_lastmanagement import device_guard, tasmota_guard
 from custom_components.v15_lastmanagement.const import DOMAIN
 from test_load_subentries import (
     GRID, SW, PW, drive, loads_of, setup_legacy, lab_switch_services)
@@ -21,6 +21,7 @@ class FakePlug:
 
     def __init__(self):
         self.online = True
+        self.lost_replies = 0
         self.rules = {1: [True, BUTTON], 2: [False, ""], 3: [False, ""]}
         self.timers = {n: 0 for n in range(1, 9)}
         self.watchdog = 40          # None = no script
@@ -46,6 +47,9 @@ class FakePlug:
         self.log.append((command, payload))
         if not self.online:
             raise TimeoutError      # the frozen clock would never let wait_for expire
+        if self.lost_replies:
+            self.lost_replies -= 1
+            raise TimeoutError
         reply = json.dumps(self.answer(command, payload))
         for wanted, callback in list(self.subscribers):
             if wanted == "stat/plug/+":
@@ -108,7 +112,7 @@ async def test_rule_is_set_up_and_timers_run_only_while_shed(hass, freezer, plug
     guard = monitor.guards[SW[0]]
     assert guard.ready and issues(hass) == {}
     assert plug.rules[1] == [True, BUTTON]                      # owner's rule untouched
-    assert plug.rules[2] == [True, "ON Rules#Timer=7 DO Power1 ON ENDON ON Rules#Timer=8 DO Power1 ON ENDON"]
+    assert plug.rules[2] == [True, device_guard.rule_text(1, 7, 8)]
     assert plug.timers[7] == plug.timers[8] == 0
     await monitor.async_set_operating_mode("active")
     t = await drive(hass, freezer, t, 90)
@@ -207,4 +211,11 @@ async def test_plug_that_answers_late_and_one_that_never_does(hass, freezer, plu
     await drive(hass, freezer, t, 310)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert guard.ready and issues(hass) == {}
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_first_replies_lost_after_reload(hass, freezer, plug):
+    plug.lost_replies = 2
+    entry, monitor, _ = await start(hass, freezer, plug)
+    assert monitor.guards[SW[0]].ready
     assert await hass.config_entries.async_unload(entry.entry_id)

@@ -37,7 +37,8 @@ FIND_WATCHDOG_OLD = "watchdog_outdated"
 FIND_WATCHDOG_SHORT = "watchdog_short"
 
 _OURS = re.compile(
-    r"^on rules#timer=(\d) do power(\d+) on endon on rules#timer=(\d) do power\2 on endon$", re.I)
+    r"^on rules#timer=(\d) do power(\d+) on endon on rules#timer=(\d) do power\2 on endon"
+    r"(?: on power\2#state=1 do backlog ruletimer\1 0; ?ruletimer\3 0 endon)?$", re.I)
 _BLOCK = re.compile(r"\bon\s+(\S+)\s+do\s+(.*?)\s*(?:\bendon\b|\bbreak\b|$)", re.I | re.S)
 _TIMERS = re.compile(r"(?:ruletimer|rules#timer=)\s*(\d)", re.I)
 _POWER = re.compile(r"\b(?:power|pulsetime)(\d*)\b", re.I)
@@ -87,8 +88,11 @@ def parse_rule(message, slot):
 
 
 def rule_text(relay, lease, limit):
+    """The last part stops both timers whenever the relay goes on, also
+    without V15: a later switch-off by hand must not be undone."""
     return (f"ON Rules#Timer={lease} DO Power{relay} ON ENDON "
-            f"ON Rules#Timer={limit} DO Power{relay} ON ENDON")
+            f"ON Rules#Timer={limit} DO Power{relay} ON ENDON "
+            f"ON Power{relay}#State=1 DO Backlog RuleTimer{lease} 0; RuleTimer{limit} 0 ENDON")
 
 
 def own_rule(text, relay):
@@ -110,7 +114,8 @@ def plan_rule(rules, relay):
         timers = own_rule(rule["text"], relay)
         if timers and timers[0] != timers[1] and not used & set(timers):
             return {"slot": slot, "lease": timers[0], "limit": timers[1],
-                    "write": not rule["enabled"]}
+                    "write": (not rule["enabled"]
+                              or rule["text"].lower() != rule_text(relay, *timers).lower())}
     free = [n for n in range(8, 0, -1) if n not in used]
     # An own rule whose timers are now used by someone else is replaced.
     slots = [s for s, r in sorted(rules.items()) if not r["text"] or own_rule(r["text"], relay)]
