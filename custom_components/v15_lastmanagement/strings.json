@@ -11,7 +11,7 @@
           "reserve_kw": "Safety reserve (kW)",
           "reverse_sign": "Reverse grid sensor sign",
           "stale_seconds": "Maximum age of a measurement (seconds)",
-          "load_switches": "Switches eligible for load shedding (in priority order)",
+          "load_switches": "Loads eligible for shedding (in priority order)",
           "auto_restore": "Automatically switch previously shed loads back on",
           "restore_stable_seconds": "Required period of sufficient headroom (seconds)",
           "restore_min_off_seconds": "Minimum pause Home Connect (seconds)",
@@ -29,8 +29,8 @@
           "limit_kw": "Target maximum average grid import during each fixed 15-minute interval starting at :00, :15, :30 or :45.",
           "reserve_kw": "Safety headroom below the threshold. For example, 5.0 kW limit minus 0.5 kW reserve gives a 4.5 kW target.",
           "reverse_sign": "Enable only if your sensor reports grid import as a negative value.",
-          "stale_seconds": "Older measurements are treated as invalid. V15 does not switch any loads when measurements are invalid.",
-          "load_switches": "Select only explicitly approved, non-critical switches. The order determines which load is shed first.",
+          "stale_seconds": "Older measurements are treated as invalid. V15 does not shed (switch off) any loads when measurements are invalid.",
+          "load_switches": "Select only explicitly approved, non-critical loads, e.g. smart plugs. The order determines which load is shed first.",
           "auto_restore": "Only loads that V15 itself switched off in this run can be restored after sufficient power headroom. Live control must also be enabled separately.",
           "restore_stable_seconds": "Available headroom must remain sufficient for this long before restoration is permitted.",
           "restore_min_off_seconds": "A Home Connect appliance paused by V15 stays paused at least this long.\nShed loads have their own minimum off time since 3b (in the load under \"Times and limits\").",
@@ -38,15 +38,15 @@
           "evcc_configured": "Adds a separate setup step for evcc entities. Charging is never controlled until the separate V15 evcc charging control switch is explicitly enabled. Disable other automations controlling the evcc maximum current beforehand.",
           "home_connect_pause_buttons": "Select only non-critical devices offering PauseProgram. ResumeProgram and state confirmation are required; cloud commands may be delayed.",
           "pv_start_configured": "Independent optional start controller for Home Connect dishwashers only. Disabled after restart, requires one-shot authorization.",
-          "restore_live_control_on_restart": "On: After Home Assistant restart or integration reload (including saving these settings), V15 restores the previous Off, Active or Trial operating mode. Active mode issues commands only after valid measurements and safety checks. Off: V15 starts in Trial mode, calculating results but never switching loads. Demo with synthetic readings is never restored. Loads shed by V15 before restart remain off in either case and need manual review. This setting affects central load shedding, not the separately enabled evcc or PV controllers.",
+          "restore_live_control_on_restart": "On: After Home Assistant restart or integration reload (including saving these settings), V15 restores the previous Off, Active or Trial operating mode. Active mode switches loads only after valid measurements and safety checks.\nOff: V15 starts in Trial mode, calculating results but never switching loads.\nDemo with synthetic readings is never restored. Loads shed by V15 before restart remain off in either case and need manual review. This setting affects central load shedding, not the separately enabled evcc or PV controllers.",
           "restore_pv_start_on_restart": "Remembers whether the “V15 PV Program Start” switch was on and re-enables this controller after restart or reload. This does not start a dishwasher program. Any previous one-shot authorization is invalid. For a new cycle, switch the start authorization helper OFF and then deliberately back ON after restart.",
           "network_costs_configured": "Informational only; does not change V15 switching. Model for grid level 7 using the nonbinding 2027 E-Control draft or manually entered rates. Not an invoice.",
-          "dynamic_load_selection": "Optional: assign power sensors to switches. With valid, fresh measurements, loads at or below the threshold are skipped. Shedding priority remains unchanged."
+          "dynamic_load_selection": "Optional: assign power sensors to loads. With valid, fresh measurements, loads at or below the threshold are skipped. Shedding priority remains unchanged."
         }
       },
       "restore": {
         "title": "Estimated maximum power per load (W)",
-        "description": "**Why are these values needed?** Before switching a load back on, V15 checks whether its expected power **plus an additional safety margin** fits into the available power budget.\n\n**Enter a conservative maximum power estimate in watts for each switch**, preferably including any startup surge. Do not enter average consumption or **kW**. Example: Enter `600` for a load that can draw up to 600 W. Underestimating the power can cause a threshold exceedance.\n\n**Selected switches (same order as the input fields):**\n{switches}\n\nOnly loads previously switched off by V15 are restored automatically. Restarting or changing settings does not restore earlier loads.\n\nFor Home Connect PauseProgram buttons provide a conservative maximum resumption power in watts."
+        "description": "**Why are these values needed?** Before switching a load back on, V15 checks whether its expected power **plus an additional safety margin** fits into the available power budget.\n\n**Enter a conservative maximum power estimate in watts for each load**, preferably including any startup surge. Do not enter average consumption or **kW**. Example: Enter `600` for a load that can draw up to 600 W. Underestimating the power can cause a threshold exceedance.\n\n**Selected loads (same order as the input fields):**\n{switches}\n\nOnly loads previously switched off by V15 are restored automatically. Restarting or changing settings does not restore earlier loads.\n\nFor Home Connect PauseProgram buttons provide a conservative maximum resumption power in watts."
       },
       "evcc": {
         "title": "Configure evcc charging point",
@@ -114,14 +114,14 @@
         "title": "Austrian capacity charges (illustrative only)",
         "description": "**Preview, not a bill.** Regional rates are from the nonbinding E-Control draft of 29 October 2026. The effective date varies by network. Only fully observed 15-minute intervals are counted; the grid operator's actual monthly peak may differ. Manual tariff rates apply only in manual mode.",
         "data": {
-          "network_costs_mode": "Rate model (2027 draft or own prices)",
+          "network_costs_mode": "Tariff model",
           "network_costs_region": "Grid area (not merely federal state)",
           "network_costs_first_cents": "Capacity rate up to 10 kW (cents/kW/month, own tariff only)",
           "network_costs_higher_cents": "Capacity rate above 10 kW (cents/kW/month, own tariff only)",
           "network_costs_minimum_kw": "Assumed minimum billable demand (kW)"
         },
         "data_description": {
-          "network_costs_mode": "2027 draft = nonbinding E-Control prices dated 29 October 2026. Manual = individual network tariff, only if such capacity charges apply.",
+          "network_costs_mode": "Only applies if such a capacity tariff is actually billed.",
           "network_costs_region": "Choose the electricity network area. Klagenfurt, Linz, Graz, Innsbruck and Kleinwalsertal are separate regions, rather than their federal states.",
           "network_costs_first_cents": "Only for manual rates. Progressive price for the first 10 kW of billed demand.",
           "network_costs_higher_cents": "Only for manual rates. Progressive price for demand exceeding 10 kW.",
@@ -130,18 +130,18 @@
       },
       "load_power": {
         "title": "Assign power sensors (optional)",
-        "description": "Optionally choose a sensor measuring each switch's actual active power (W or kW). Unambiguous device matches are suggested but must be verified. Assign multi-channel devices manually. Loads with valid measurements at or below the threshold are skipped. Unmapped, invalid or stale measurements retain the previous priority behavior. The maximum power for restoration remains unchanged.\n\n**Switches:**\n{switches}",
+        "description": "Optionally choose a sensor measuring each load's actual active power (W or kW). Unambiguous device matches are suggested but must be verified. Assign multi-channel devices manually. Loads with valid measurements at or below the threshold are skipped. Unmapped, invalid or stale measurements retain the previous priority behavior. The maximum power for restoration remains unchanged.\n\n**Loads:**\n{switches}",
         "data": {
           "load_minimum_watts": "Shedding threshold (W)"
         },
         "data_description": {
-          "load_minimum_watts": "A switch is skipped when its valid measured power is at or below this value (e.g. 10 W for standby loads)."
+          "load_minimum_watts": "A load is skipped when its valid measured power is at or below this value (e.g. 10 W for standby loads)."
         }
       }
     },
     "error": {
       "reserve_too_high": "The safety reserve must be lower than the threshold.",
-      "restore_requires_loads": "Select at least one load switch to enable automatic restoration.",
+      "restore_requires_loads": "Select at least one load to enable automatic restoration.",
       "evcc_current_limits": "Minimum charging current must not exceed the maximum.",
       "evcc_separate_entities": "Charging mode and maximum current must be different entities.",
       "home_connect_requires_restore": "Home Connect requires automatic restoration.",
@@ -152,8 +152,8 @@
       "pv_selected_invalid": "Invalid Home Connect selected-program entity.",
       "pv_dishwasher_only": "Only Home Connect dishwashers are supported.",
       "network_cost_missing_rates": "Both capacity rates must be greater than zero for a manual tariff.",
-      "dynamic_loads_require_switches": "Select at least one switch for dynamic load selection.",
-      "load_power_sensor_conflict": "Use a separate power sensor per switch, not the grid sensor."
+      "dynamic_loads_require_switches": "Select at least one load for dynamic load selection.",
+      "load_power_sensor_conflict": "Use a separate power sensor per load, not the grid sensor."
     },
     "abort": {
       "already_configured": "V15 Lastmanagement is already configured."
@@ -195,9 +195,9 @@
           "grid_sensor": "Current grid power sensor, in W or kW. Positive values should normally indicate grid import.",
           "limit_kw": "Target maximum average grid import during each fixed 15-minute interval starting at :00, :15, :30 or :45.",
           "reserve_kw": "Safety headroom below the threshold. For example, 5.0 kW limit minus 0.5 kW reserve gives a 4.5 kW target.",
-          "forecast_model": "The power V15 assumes until the end of the quarter-hour.\n**Current power** (default): warns earliest, also for short peaks such as a kettle.\n**Trend:** average of the last 3 minutes. Fewer unnecessary switch-offs, but a later warning after a sudden rise. Allow for a little more safety reserve.\nApplies to loads with a switch. Wallbox (evcc), Home Connect and PV start always use the current power. Both forecasts are available as sensors for comparison.",
+          "forecast_model": "The power V15 assumes until the end of the quarter-hour. Applies to loads on a plug or relay.\nWallbox (evcc), Home Connect and PV start always use the current power.\nBoth forecasts are available as sensors for comparison.",
           "reverse_sign": "Enable only if your sensor reports grid import as a negative value.",
-          "stale_seconds": "Older measurements are treated as invalid. V15 does not switch any loads when measurements are invalid.",
+          "stale_seconds": "Older measurements are treated as invalid. V15 does not shed (switch off) any loads when measurements are invalid.",
           "auto_restore": "Only loads that V15 itself switched off in this run can be restored after sufficient power headroom. Live control must also be enabled separately.",
           "restore_stable_seconds": "Available headroom must remain sufficient for this long before restoration is permitted.",
           "restore_min_off_seconds": "A Home Connect appliance paused by V15 stays paused at least this long.\nShed loads have their own minimum off time since 3b (in the load under \"Times and limits\").",
@@ -205,10 +205,10 @@
           "evcc_configured": "Adds a separate setup step for evcc entities. Charging is never controlled until the separate V15 evcc charging control switch is explicitly enabled. Disable other automations controlling the evcc maximum current beforehand.",
           "home_connect_pause_buttons": "Select only non-critical devices offering PauseProgram. ResumeProgram and state confirmation are required; cloud commands may be delayed.",
           "pv_start_configured": "Independent optional start controller for Home Connect dishwashers only. Disabled after restart, requires one-shot authorization.",
-          "restore_live_control_on_restart": "On: After Home Assistant restart or integration reload (including saving these settings), V15 restores the previous Off, Active or Trial operating mode. Active mode issues commands only after valid measurements and safety checks. Off: V15 starts in Trial mode, calculating results but never switching loads. Demo with synthetic readings is never restored. Loads shed by V15 before restart remain off in either case and need manual review. This setting affects central load shedding, not the separately enabled evcc or PV controllers.",
+          "restore_live_control_on_restart": "On: After Home Assistant restart or integration reload (including saving these settings), V15 restores the previous Off, Active or Trial operating mode. Active mode switches loads only after valid measurements and safety checks.\nOff: V15 starts in Trial mode, calculating results but never switching loads.\nDemo with synthetic readings is never restored. Loads shed by V15 before restart remain off in either case and need manual review. This setting affects central load shedding, not the separately enabled evcc or PV controllers.",
           "restore_pv_start_on_restart": "Remembers whether the “V15 PV Program Start” switch was on and re-enables this controller after restart or reload. This does not start a dishwasher program. Any previous one-shot authorization is invalid. For a new cycle, switch the start authorization helper OFF and then deliberately back ON after restart.",
           "network_costs_configured": "Informational only; does not change V15 switching. Model for grid level 7 using the nonbinding 2027 E-Control draft or manually entered rates. Not an invoice.",
-          "dynamic_load_selection": "Optional: assign power sensors to switches. With valid, fresh measurements, loads at or below the threshold are skipped. Shedding priority remains unchanged.",
+          "dynamic_load_selection": "Optional: assign power sensors to loads. With valid, fresh measurements, loads at or below the threshold are skipped. Shedding priority remains unchanged.",
           "load_minimum_watts": "With dynamic shedding, a load is skipped when its valid measured power is at or below this value (e.g. 10 W for standby loads)."
         }
       },
@@ -218,7 +218,7 @@
       },
       "restore": {
         "title": "Estimated maximum power per load (W)",
-        "description": "**Why are these values needed?** Before switching a load back on, V15 checks whether its expected power **plus an additional safety margin** fits into the available power budget.\n\n**Enter a conservative maximum power estimate in watts for each switch**, preferably including any startup surge. Do not enter average consumption or **kW**. Example: Enter `600` for a load that can draw up to 600 W. Underestimating the power can cause a threshold exceedance.\n\n**Selected switches (same order as the input fields):**\n{switches}\n\nOnly loads previously switched off by V15 are restored automatically. Restarting or changing settings does not restore earlier loads.\n\nFor Home Connect PauseProgram buttons provide a conservative maximum resumption power in watts."
+        "description": "**Why are these values needed?** Before switching a load back on, V15 checks whether its expected power **plus an additional safety margin** fits into the available power budget.\n\n**Enter a conservative maximum power estimate in watts for each load**, preferably including any startup surge. Do not enter average consumption or **kW**. Example: Enter `600` for a load that can draw up to 600 W. Underestimating the power can cause a threshold exceedance.\n\n**Selected loads (same order as the input fields):**\n{switches}\n\nOnly loads previously switched off by V15 are restored automatically. Restarting or changing settings does not restore earlier loads.\n\nFor Home Connect PauseProgram buttons provide a conservative maximum resumption power in watts."
       },
       "evcc": {
         "title": "Configure evcc charging point",
@@ -286,14 +286,14 @@
         "title": "Austrian capacity charges (illustrative only)",
         "description": "**Preview, not a bill.** Regional rates are from the nonbinding E-Control draft of 29 October 2026. The effective date varies by network. Only fully observed 15-minute intervals are counted; the grid operator's actual monthly peak may differ. Manual tariff rates apply only in manual mode.",
         "data": {
-          "network_costs_mode": "Rate model (2027 draft or own prices)",
+          "network_costs_mode": "Tariff model",
           "network_costs_region": "Grid area (not merely federal state)",
           "network_costs_first_cents": "Capacity rate up to 10 kW (cents/kW/month, own tariff only)",
           "network_costs_higher_cents": "Capacity rate above 10 kW (cents/kW/month, own tariff only)",
           "network_costs_minimum_kw": "Assumed minimum billable demand (kW)"
         },
         "data_description": {
-          "network_costs_mode": "2027 draft = nonbinding E-Control prices dated 29 October 2026. Manual = individual network tariff, only if such capacity charges apply.",
+          "network_costs_mode": "Only applies if such a capacity tariff is actually billed.",
           "network_costs_region": "Choose the electricity network area. Klagenfurt, Linz, Graz, Innsbruck and Kleinwalsertal are separate regions, rather than their federal states.",
           "network_costs_first_cents": "Only for manual rates. Progressive price for the first 10 kW of billed demand.",
           "network_costs_higher_cents": "Only for manual rates. Progressive price for demand exceeding 10 kW.",
@@ -302,18 +302,18 @@
       },
       "load_power": {
         "title": "Assign power sensors (optional)",
-        "description": "Optionally choose a sensor measuring each switch's actual active power (W or kW). Unambiguous device matches are suggested but must be verified. Assign multi-channel devices manually. Loads with valid measurements at or below the threshold are skipped. Unmapped, invalid or stale measurements retain the previous priority behavior. The maximum power for restoration remains unchanged.\n\n**Switches:**\n{switches}",
+        "description": "Optionally choose a sensor measuring each load's actual active power (W or kW). Unambiguous device matches are suggested but must be verified. Assign multi-channel devices manually. Loads with valid measurements at or below the threshold are skipped. Unmapped, invalid or stale measurements retain the previous priority behavior. The maximum power for restoration remains unchanged.\n\n**Loads:**\n{switches}",
         "data": {
           "load_minimum_watts": "Shedding threshold (W)"
         },
         "data_description": {
-          "load_minimum_watts": "A switch is skipped when its valid measured power is at or below this value (e.g. 10 W for standby loads)."
+          "load_minimum_watts": "A load is skipped when its valid measured power is at or below this value (e.g. 10 W for standby loads)."
         }
       }
     },
     "error": {
       "reserve_too_high": "The safety reserve must be lower than the threshold.",
-      "restore_requires_loads": "Select at least one load switch to enable automatic restoration.",
+      "restore_requires_loads": "Select at least one load to enable automatic restoration.",
       "evcc_current_limits": "Minimum charging current must not exceed the maximum.",
       "evcc_separate_entities": "Charging mode and maximum current must be different entities.",
       "home_connect_requires_restore": "Home Connect requires automatic restoration.",
@@ -324,8 +324,8 @@
       "pv_selected_invalid": "Invalid Home Connect selected-program entity.",
       "pv_dishwasher_only": "Only Home Connect dishwashers are supported.",
       "network_cost_missing_rates": "Both capacity rates must be greater than zero for a manual tariff.",
-      "dynamic_loads_require_switches": "Select at least one switch for dynamic load selection.",
-      "load_power_sensor_conflict": "Use a separate power sensor per switch, not the grid sensor."
+      "dynamic_loads_require_switches": "Select at least one load for dynamic load selection.",
+      "load_power_sensor_conflict": "Use a separate power sensor per load, not the grid sensor."
     },
     "abort": {
       "no_loads": "No loads configured yet. Add one with **Add load** on the integration page."
@@ -376,25 +376,25 @@
       "step": {
         "user": {
           "title": "Add load",
-          "description": "Page 1 of 2: which switch and which load type.\nThe next page covers power values, times and fallback.",
+          "description": "Page 1 of 2: which load and which load type.\nThe next page covers power values, times and fallback.",
           "data": {
-            "switch_entity": "Switch",
+            "switch_entity": "Smart plug or relay",
             "priority": "Priority",
             "load_type": "Load type",
             "power_sensor": "Power sensor 📈 (optional)"
           },
           "data_description": {
-            "switch_entity": "Switch that V15 may turn off.",
+            "switch_entity": "V15 uses it to switch the load off and on again, e.g. a smart plug or a relay.\nIn Home Assistant this is an entity of the type \"switch\".",
             "priority": "1 = shed first. Equal values are ordered alphabetically by name, as in the list.",
-            "load_type": "Simple: shedding means doing without (heating element, ventilation).\nDeferrable: shedding means postponing – the device catches up afterwards (power station, dishwasher, fridge, water heater). Needs a power sensor.",
+            "load_type": "Determines which settings are available on this or the next page.",
             "power_sensor": "Measures the actual power of this load (W or kW). Never the grid sensor; one sensor per load."
           }
         },
         "reconfigure": {
           "title": "Edit load",
-          "description": "Device fallback for this switch: **{fallback}**.\n\nEverything except switch and priority is optional – empty fields behave as before.",
+          "description": "Device fallback for this load: **{fallback}**.\n\nEverything except plug/relay and priority is optional – empty fields behave as before.",
           "data": {
-            "switch_entity": "Switch",
+            "switch_entity": "Smart plug or relay",
             "priority": "Priority",
             "load_type": "Load type",
             "power_sensor": "Power sensor 📈 (optional)",
@@ -405,9 +405,9 @@
             "restore_from_measurement": "Replace restore power by measurement"
           },
           "data_description": {
-            "switch_entity": "Switch that V15 may turn off.",
+            "switch_entity": "V15 uses it to switch the load off and on again, e.g. a smart plug or a relay.\nIn Home Assistant this is an entity of the type \"switch\".",
             "priority": "1 = shed first. Equal values are ordered alphabetically by name, as in the list.",
-            "load_type": "Simple: shedding means doing without (heating element, ventilation).\nDeferrable: shedding means postponing – the device catches up afterwards (power station, dishwasher, fridge, water heater). Needs a power sensor.",
+            "load_type": "Determines which settings are available on this or the next page.",
             "power_sensor": "Measures the actual power of this load (W or kW). Never the grid sensor; one sensor per load.",
             "shed_watts": "Power in normal operation – not the startup peak (the 15-minute average is what counts).\nAlso used for switching back on if nothing is entered there.",
             "shed_from_measurement": "With a power sensor: V15 uses the measured or learned power; the entered value stays the fallback.\nWithout an entered value the load is used only once a plausible reading exists.",
@@ -468,7 +468,7 @@
         },
         "details": {
           "title": "Power, times and fallback",
-          "description": "Device fallback for this switch: **{fallback}**.\n\nEverything is optional – empty fields behave as before.",
+          "description": "Device fallback for this load: **{fallback}**.\n\nEverything is optional – empty fields behave as before.",
           "data": {
             "shed_watts": "Power when shedding (W)",
             "shed_from_measurement": "Replace shedding power by measurement",
@@ -536,22 +536,22 @@
         }
       },
       "error": {
-        "load_already_configured": "This switch is already configured as a load.",
+        "load_already_configured": "This plug or relay is already configured as a load.",
         "load_power_sensor_conflict": "The power sensor must not be the grid sensor and may be assigned to only one load.",
         "deferrable_needs_sensor": "Load type \"deferrable\" needs a power sensor.",
         "deferrable_needs_limit": "Load type \"deferrable\" needs a maximum usable energy or a maximum off time.",
         "restore_without_shed_power": "A restore power without a shedding power is not possible – enter a shedding power or replace it by measurement.",
         "min_off_above_max_off": "The minimum off time is longer than the maximum off time.",
-        "fallback_not_supported": "This switch offers no fallback on the device (Tasmota only).",
+        "fallback_not_supported": "This plug or relay offers no fallback on the device (Tasmota only).",
         "fallback_needs_max_off": "Please enter a maximum off time for the device fallback.",
         "non_critical_required": "Without device fallback, please confirm that the load is non-critical.",
-        "fields_changed": "Load type or switch changed – the matching fields are shown now.\nPlease check and submit again.",
+        "fields_changed": "Load type or plug/relay changed – the matching fields are shown now.\nPlease check and submit again.",
         "watchdog_below_max_off": "The watchdog must switch on later than the maximum off time, otherwise it acts before V15.",
         "min_shed_needs_sensor": "The minimum power for shedding needs a power sensor.",
         "min_shed_above_shed_power": "The minimum power for shedding is higher than the shedding power – the load would never be shed."
       },
       "abort": {
-        "already_configured": "This switch is already configured as a load.",
+        "already_configured": "This plug or relay is already configured as a load.",
         "reconfigure_successful": "Load updated."
       }
     }
@@ -559,14 +559,20 @@
   "selector": {
     "load_type": {
       "options": {
-        "simple": "Simple (shedding = doing without)",
-        "deferrable": "Deferrable (shedding = postponing) 🔋"
+        "simple": "Simple – shedding means doing without (e.g. heating element, ventilation)",
+        "deferrable": "Deferrable 🔋 – shedding means postponing, the device catches up afterwards (e.g. power station, dishwasher, fridge, water heater). Needs a power sensor"
       }
     },
     "forecast_model": {
       "options": {
-        "current": "Current power",
-        "trend": "Trend (average of the last 3 minutes)"
+        "current": "Current power (default) – warns earliest, also for short peaks such as a kettle",
+        "trend": "Trend – uses the average of the last 3 minutes. Fewer unnecessary switch-offs, but a later warning after a sudden rise; allow for a little more safety reserve"
+      }
+    },
+    "network_costs_mode": {
+      "options": {
+        "draft2027": "Draft 2027 – nonbinding E-Control rates of 29 October 2026",
+        "manual": "Own prices – enter them yourself, e.g. from the grid operator’s bill"
       }
     }
   },

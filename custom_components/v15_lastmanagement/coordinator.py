@@ -102,7 +102,7 @@ class V15Monitor:
         self.last_shed_time = None
         self.last_restore_time = None
         self.data = {}
-        self.last_action = "Noch keine Schalthandlung"
+        self.last_action = "Noch nichts abgeschaltet"
         self.control_busy = False
         self.action_pending = False
         self.last_candidate = None
@@ -587,7 +587,7 @@ class V15Monitor:
         if remaining_s < RESTORE_MIN_REMAINING_SECONDS:
             return None, "Warte auf neue Viertelstunde (weniger als 90 s verbleiben)"
         if self.pending_off or self.pending_on:
-            return None, "Warte auf Rückmeldung der letzten Schalthandlung"
+            return None, "Warte auf Rückmeldung des zuletzt geschalteten Verbrauchers"
         if self.last_shed_time and (now - self.last_shed_time).total_seconds() < RESTORE_SPACING_SECONDS:
             return None, "Warte nach der letzten Abschaltung"
         if self.last_restore_time and (now - self.last_restore_time).total_seconds() < RESTORE_SPACING_SECONDS:
@@ -703,7 +703,7 @@ class V15Monitor:
         self.restore_status = restore_status
 
         if self.demo_data:
-            reason = (f"DEMO: {candidate or 'kein Schalter'} wäre Kandidat; keine echte Steuerung"
+            reason = (f"DEMO: {candidate or 'kein Verbraucher'} wäre Kandidat; keine echte Steuerung"
                       if risky else "DEMO: innerhalb des Zielwerts; keine Hardwaresteuerung")
         elif watts is None:
             reason = "Messwert fehlt, ist veraltet oder Einheit nicht W/kW"
@@ -712,7 +712,7 @@ class V15Monitor:
         elif risky and not (candidate or hc_candidate):
             reason = ("Grenzwert gefährdet, kein geeigneter Abschaltkandidat"
                       if self.dynamic_load_selection else
-                      "Grenzwert gefährdet, kein konfigurierter Schalter eingeschaltet")
+                      "Grenzwert gefährdet, kein eingetragener Verbraucher eingeschaltet")
         elif risky and self.enabled:
             reason = "Aktive Abschaltung freigegeben"
         elif risky and self.simulation:

@@ -11,7 +11,7 @@
           "reserve_kw": "Sicherheitsreserve (kW)",
           "reverse_sign": "Vorzeichen des Netzleistungssensors umkehren",
           "stale_seconds": "Maximales Alter eines Messwerts (Sekunden)",
-          "load_switches": "Abschaltbare Verbraucher (Schalter in Abschaltreihenfolge)",
+          "load_switches": "Abschaltbare Verbraucher (in Abschaltreihenfolge)",
           "auto_restore": "Abgeschaltete Verbraucher automatisch wieder einschalten",
           "restore_stable_seconds": "Erforderliche Dauer mit ausreichender Leistungsreserve (Sekunden)",
           "restore_min_off_seconds": "Mindestpause Home Connect (Sekunden)",
@@ -29,8 +29,8 @@
           "limit_kw": "Maximal gewünschter Durchschnitt der bezogenen Netzleistung innerhalb einer festen Viertelstunde (00, 15, 30, 45 Minuten).",
           "reserve_kw": "Sicherheitsabstand unterhalb des Grenzwerts. Beispiel: 5,0 kW Grenze minus 0,5 kW Reserve ergibt eine Zielgrenze von 4,5 kW.",
           "reverse_sign": "Nur einschalten, wenn Dein Messsensor den Netzbezug mit negativen Vorzeichen ausgibt.",
-          "stale_seconds": "Ältere Messwerte gelten als ungültig. Bei ungültigen Messwerten darf V15 keine Schalter betätigen.",
-          "load_switches": "Nur unkritische, bewusst freigegebene Schalter auswählen. Die Reihenfolge bestimmt, welcher Verbraucher zuerst abgeschaltet wird.",
+          "stale_seconds": "Ältere Messwerte gelten als ungültig. Bei ungültigen Messwerten wirft V15 keine Lasten ab, schaltet also keine Verbraucher ab.",
+          "load_switches": "Nur unkritische, bewusst freigegebene Verbraucher auswählen, z. B. Zwischensteckdosen. Die Reihenfolge bestimmt, welcher Verbraucher zuerst abgeschaltet wird.",
           "auto_restore": "Nur Verbraucher, die V15 in diesem Lauf selbst abgeschaltet hat, dürfen nach ausreichender Leistungsreserve automatisch wieder eingeschaltet werden. Die aktive Laststeuerung muss dafür separat eingeschaltet sein.",
           "restore_stable_seconds": "Die verfügbare Reserve muss so lange ohne Unterbrechung ausreichen, bevor V15 einen Verbraucher wieder einschalten darf.",
           "restore_min_off_seconds": "Ein von V15 pausiertes Home-Connect-Gerät bleibt mindestens so lange pausiert.\nAbwerfbare Verbraucher haben seit 3b eine eigene Mindest-Ausschaltzeit (im Verbraucher unter „Zeiten und Grenzen“).",
@@ -38,15 +38,15 @@
           "evcc_configured": "Aktiviert eine zusätzliche Konfigurationsseite. Die Wallbox wird erst gesteuert, wenn Du anschließend den separaten Schalter „V15 evcc-Ladestromregelung“ ausdrücklich einschaltest. Bestehende evcc-Automationen zur Strombegrenzung müssen vorher deaktiviert werden.",
           "home_connect_pause_buttons": "Nur geeignete unkritische Programme mit PauseProgram auswählen. Die Rückschaltung benötigt ResumeProgram und bestätigten Betriebszustand. Cloud-bedingte Verzögerungen möglich.",
           "pv_start_configured": "Separater optionaler Startcontroller nur für Home-Connect-Geschirrspüler. Nach Neustart deaktiviert. Einmalige Startfreigabe erforderlich.",
-          "restore_live_control_on_restart": "Ein: Nach Neustart oder Neuladen (auch nach dem Speichern dieser Einstellungen) übernimmt V15 die vorherige Betriebsart Aus, Aktiv oder Probelauf. In Aktiv werden Schaltaktionen erst bei gültigen Messwerten und erfüllten Sicherheitsprüfungen ausgeführt. Aus: V15 startet im Probelauf, berechnet Werte, schaltet aber keine Verbraucher. Die Demo mit künstlichen Messwerten wird nie wiederhergestellt. Vorher von V15 abgeschaltete Verbraucher bleiben in beiden Fällen ausgeschaltet und müssen manuell geprüft werden. Dies betrifft nur die zentrale Lastabschaltung, nicht die separat freizugebenden evcc- und PV-Steuerungen.",
+          "restore_live_control_on_restart": "Ein: Nach Neustart oder Neuladen (auch nach dem Speichern dieser Einstellungen) übernimmt V15 die vorherige Betriebsart Aus, Aktiv oder Probelauf. In Aktiv schaltet V15 Verbraucher erst bei gültigen Messwerten und erfüllten Sicherheitsprüfungen.\nAus: V15 startet im Probelauf, berechnet Werte, schaltet aber keine Verbraucher.\nDie Demo mit künstlichen Messwerten wird nie wiederhergestellt. Vorher von V15 abgeschaltete Verbraucher bleiben in beiden Fällen ausgeschaltet und müssen manuell geprüft werden. Dies betrifft nur die zentrale Lastabschaltung, nicht die separat freizugebenden evcc- und PV-Steuerungen.",
           "restore_pv_start_on_restart": "Merkt sich, ob der Schalter „V15 PV-Programmstart“ eingeschaltet war, und aktiviert nach einem Neustart oder Neuladen nur diese Steuerung wieder. Es wird dadurch kein Spülprogramm gestartet. Eine alte Startfreigabe wird nicht übernommen. Für einen neuen Spülgang den Startfreigabe-Helfer nach dem Neustart zuerst AUS und dann bewusst wieder EIN schalten.",
           "network_costs_configured": "Nur Informationsanzeige; ändert die aktive V15-Laststeuerung nicht. Verrechnungsmodell für Netzebene 7, wahlweise E-Control-Entwurf 2027 oder eigene Leistungspreise. Keine Rechnung.",
-          "dynamic_load_selection": "Optional: Schaltern Leistungssensoren zuordnen. Bei gültigen, aktuellen Messwerten werden Verbraucher bis zum eingestellten Schwellenwert übersprungen. Die Abschaltreihenfolge bleibt unverändert."
+          "dynamic_load_selection": "Optional: Verbrauchern Leistungssensoren zuordnen. Bei gültigen, aktuellen Messwerten werden Verbraucher bis zum eingestellten Schwellenwert übersprungen. Die Abschaltreihenfolge bleibt unverändert."
         }
       },
       "restore": {
         "title": "Geschätzte Leistungsaufnahme der Verbraucher (W)",
-        "description": "**Wozu dienen diese Werte?** V15 prüft vor dem automatischen Wiedereinschalten, ob die erwartete Geräteleistung **plus zusätzlichem Puffer** noch in das verfügbare Leistungsbudget passt.\n\n**Bitte für jeden Schalter die konservativ geschätzte maximale Leistungsaufnahme in Watt eingeben**, möglichst einschließlich einer möglichen Einschaltspitze. Kein Durchschnittsverbrauch und **keine kW**. Beispiel: Für ein Gerät mit maximal 600 W trägst Du `600` ein. Zu niedrige Angaben können zu einer Grenzwertüberschreitung führen.\n\n**Ausgewählte Schalter (in derselben Reihenfolge wie die Eingabefelder):**\n{switches}\n\nNur von V15 selbst abgeschaltete Schalter werden automatisch wieder eingeschaltet. Nach Neustart oder Konfigurationsänderung erfolgt keine nachträgliche Rückschaltung.\n\nFür Home-Connect-Pause-Taster die maximal zu erwartende Leistung beim Fortsetzen in Watt eintragen."
+        "description": "**Wozu dienen diese Werte?** V15 prüft vor dem automatischen Wiedereinschalten, ob die erwartete Geräteleistung **plus zusätzlichem Puffer** noch in das verfügbare Leistungsbudget passt.\n\n**Bitte für jeden Verbraucher die konservativ geschätzte maximale Leistungsaufnahme in Watt eingeben**, möglichst einschließlich einer möglichen Einschaltspitze. Kein Durchschnittsverbrauch und **keine kW**. Beispiel: Für ein Gerät mit maximal 600 W trägst Du `600` ein. Zu niedrige Angaben können zu einer Grenzwertüberschreitung führen.\n\n**Ausgewählte Verbraucher (in derselben Reihenfolge wie die Eingabefelder):**\n{switches}\n\nNur von V15 selbst abgeschaltete Verbraucher werden automatisch wieder eingeschaltet. Nach Neustart oder Konfigurationsänderung erfolgt keine nachträgliche Rückschaltung.\n\nFür Home-Connect-Pause-Taster die maximal zu erwartende Leistung beim Fortsetzen in Watt eintragen."
       },
       "evcc": {
         "title": "evcc-Wallbox einrichten",
@@ -114,14 +114,14 @@
         "title": "Österreichische Netz-Leistungsentgelte (unverbindliches Modell)",
         "description": "**Nur Vorschau, keine Stromrechnung.** Die regionalen Preise stammen aus dem E-Control-Entwurf vom 29. Oktober 2026 und sind derzeit nicht verbindlich. Die Einführung des neuen Leistungstarifs erfolgt je Netzbereich zu unterschiedlichen Terminen. V15 erfasst nur vollständige Viertelstunden seit Aktivierung, nicht automatisch die vom Netzbetreiber gemessene höchste Monatsspitze. Bei Eigentarif gelten Deine manuell eingegebenen Werte. Die Angabe der beiden Eigentarifpreise ist im Entwurfsmodus nicht notwendig.",
         "data": {
-          "network_costs_mode": "Tarifmodell (Entwurf 2027 oder eigene Preise)",
+          "network_costs_mode": "Tarifmodell",
           "network_costs_region": "Netzbereich (nicht nur Bundesland)",
           "network_costs_first_cents": "Leistungspreis bis 10 kW (Cent je kW/Monat, nur Eigentarif)",
           "network_costs_higher_cents": "Leistungspreis über 10 kW (Cent je kW/Monat, nur Eigentarif)",
           "network_costs_minimum_kw": "Angenommene Mindestverrechnungsleistung (kW)"
         },
         "data_description": {
-          "network_costs_mode": "Entwurf 2027 = unverbindliche E-Control-Sätze vom 29.10.2026. Eigene Preise = manuelle Eingabe, z. B. laut Netzbetreiberrechnung. Gilt nur, wenn tatsächlich ein entsprechender Leistungstarif verrechnet wird.",
+          "network_costs_mode": "Gilt nur, wenn tatsächlich ein entsprechender Leistungstarif verrechnet wird.",
           "network_costs_region": "Wähle den Netzbereich des Netzbetreibers. Klagenfurt, Linz, Graz, Innsbruck und Kleinwalsertal sind eigene Netzbereiche. Bei eigenen Preisen dient diese Auswahl nur als Orientierung.",
           "network_costs_first_cents": "Nur bei eigener Tarifgrundlage relevant. Für den ersten Anteil der monatlich verrechneten Leistung bis einschließlich 10 kW.",
           "network_costs_higher_cents": "Nur bei eigener Tarifgrundlage relevant. Für den über 10 kW liegenden Anteil der monatlich verrechneten Leistung.",
@@ -130,18 +130,18 @@
       },
       "load_power": {
         "title": "Leistungssensoren zuordnen (optional)",
-        "description": "Wähle für jeden Schalter bei Bedarf einen Sensor für seine tatsächliche Wirkleistung (W oder kW). Eindeutige Gerätezuordnungen werden vorgeschlagen, müssen aber überprüft werden. Bei mehreren Kanälen muss die Zuordnung manuell erfolgen. Verbraucher mit gültiger Messung bis einschließlich des Schwellenwerts werden übersprungen. Ohne Sensor oder bei ungültigen/veralteten Werten gilt die bisherige Reihenfolge. Die Maximalleistung für die Wiedereinschaltung bleibt unverändert.\n\n**Schalter:**\n{switches}",
+        "description": "Wähle für jeden Verbraucher bei Bedarf einen Sensor für seine tatsächliche Wirkleistung (W oder kW). Eindeutige Gerätezuordnungen werden vorgeschlagen, müssen aber überprüft werden. Bei mehreren Kanälen muss die Zuordnung manuell erfolgen. Verbraucher mit gültiger Messung bis einschließlich des Schwellenwerts werden übersprungen. Ohne Sensor oder bei ungültigen/veralteten Werten gilt die bisherige Reihenfolge. Die Maximalleistung für die Wiedereinschaltung bleibt unverändert.\n\n**Verbraucher:**\n{switches}",
         "data": {
           "load_minimum_watts": "Abschaltschwellenwert (W)"
         },
         "data_description": {
-          "load_minimum_watts": "Bei einer gültigen Messung bis einschließlich dieses Werts wird der Schalter übersprungen (z. B. 10 W für Standby-Verbraucher)."
+          "load_minimum_watts": "Bei einer gültigen Messung bis einschließlich dieses Werts wird der Verbraucher übersprungen (z. B. 10 W für Standby-Verbraucher)."
         }
       }
     },
     "error": {
       "reserve_too_high": "Die Sicherheitsreserve muss kleiner als der Grenzwert sein.",
-      "restore_requires_loads": "Wähle mindestens einen abschaltbaren Schalter, um die Wiedereinschaltung zu aktivieren.",
+      "restore_requires_loads": "Wähle mindestens einen abschaltbaren Verbraucher, um die Wiedereinschaltung zu aktivieren.",
       "evcc_current_limits": "Der minimale Ladestrom darf nicht größer als der maximale sein.",
       "evcc_separate_entities": "Lademodus und Maximalstrom müssen unterschiedliche Entitäten sein.",
       "home_connect_requires_restore": "Home Connect erfordert die automatische Wiedereinschaltung.",
@@ -152,8 +152,8 @@
       "pv_selected_invalid": "Home-Connect-Programmauswahl ungültig.",
       "pv_dishwasher_only": "Nur Home-Connect-Geschirrspüler sind für diese Funktion zulässig.",
       "network_cost_missing_rates": "Für einen Eigentarif beide Leistungspreise größer als null eingeben.",
-      "dynamic_loads_require_switches": "Wähle mindestens einen Schalter für die dynamische Abschaltauswahl.",
-      "load_power_sensor_conflict": "Verwende pro Schalter einen eigenen Leistungssensor, nicht den Netzleistungssensor."
+      "dynamic_loads_require_switches": "Wähle mindestens einen Verbraucher für die dynamische Abschaltauswahl.",
+      "load_power_sensor_conflict": "Verwende pro Verbraucher einen eigenen Leistungssensor, nicht den Netzleistungssensor."
     },
     "abort": {
       "already_configured": "V15 Lastmanagement ist bereits eingerichtet."
@@ -195,9 +195,9 @@
           "grid_sensor": "Sensor für die aktuelle Netzleistung. Zulässige Einheit: W oder kW. Im Normalfall müssen positive Werte Netzbezug bedeuten.",
           "limit_kw": "Maximal gewünschter Durchschnitt der bezogenen Netzleistung innerhalb einer festen Viertelstunde (00, 15, 30, 45 Minuten).",
           "reserve_kw": "Sicherheitsabstand unterhalb des Grenzwerts. Beispiel: 5,0 kW Grenze minus 0,5 kW Reserve ergibt eine Zielgrenze von 4,5 kW.",
-          "forecast_model": "Welche Leistung V15 bis zum Ende der Viertelstunde annimmt.\n**Aktuelle Leistung** (Standard): warnt am frühesten, auch bei kurzen Spitzen wie einem Wasserkocher.\n**Trend:** Mittelwert der letzten 3 Minuten. Weniger unnötige Abschaltungen, bei einem plötzlichen Anstieg aber eine spätere Warnung. Dann etwas mehr Sicherheitsreserve einplanen.\nGilt für Verbraucher mit Schalter. Wallbox (evcc), Home Connect und PV-Start rechnen immer mit der aktuellen Leistung. Beide Prognosen laufen zum Vergleich als Sensoren mit.",
+          "forecast_model": "Welche Leistung V15 bis zum Ende der Viertelstunde annimmt. Gilt für Verbraucher über Steckdose oder Relais.\nWallbox (evcc), Home Connect und PV-Start rechnen immer mit der aktuellen Leistung.\nBeide Prognosen laufen zum Vergleich als Sensoren mit.",
           "reverse_sign": "Nur einschalten, wenn Dein Messsensor den Netzbezug mit negativen Vorzeichen ausgibt.",
-          "stale_seconds": "Ältere Messwerte gelten als ungültig. Bei ungültigen Messwerten darf V15 keine Schalter betätigen.",
+          "stale_seconds": "Ältere Messwerte gelten als ungültig. Bei ungültigen Messwerten wirft V15 keine Lasten ab, schaltet also keine Verbraucher ab.",
           "auto_restore": "Nur Verbraucher, die V15 in diesem Lauf selbst abgeschaltet hat, dürfen nach ausreichender Leistungsreserve automatisch wieder eingeschaltet werden. Die aktive Laststeuerung muss dafür separat eingeschaltet sein.",
           "restore_stable_seconds": "Die verfügbare Reserve muss so lange ohne Unterbrechung ausreichen, bevor V15 einen Verbraucher wieder einschalten darf.",
           "restore_min_off_seconds": "Ein von V15 pausiertes Home-Connect-Gerät bleibt mindestens so lange pausiert.\nAbwerfbare Verbraucher haben seit 3b eine eigene Mindest-Ausschaltzeit (im Verbraucher unter „Zeiten und Grenzen“).",
@@ -205,10 +205,10 @@
           "evcc_configured": "Aktiviert eine zusätzliche Konfigurationsseite. Die Wallbox wird erst gesteuert, wenn Du anschließend den separaten Schalter „V15 evcc-Ladestromregelung“ ausdrücklich einschaltest. Bestehende evcc-Automationen zur Strombegrenzung müssen vorher deaktiviert werden.",
           "home_connect_pause_buttons": "Nur geeignete unkritische Programme mit PauseProgram auswählen. Die Rückschaltung benötigt ResumeProgram und bestätigten Betriebszustand. Cloud-bedingte Verzögerungen möglich.",
           "pv_start_configured": "Separater optionaler Startcontroller nur für Home-Connect-Geschirrspüler. Nach Neustart deaktiviert. Einmalige Startfreigabe erforderlich.",
-          "restore_live_control_on_restart": "Ein: Nach Neustart oder Neuladen (auch nach dem Speichern dieser Einstellungen) übernimmt V15 die vorherige Betriebsart Aus, Aktiv oder Probelauf. In Aktiv werden Schaltaktionen erst bei gültigen Messwerten und erfüllten Sicherheitsprüfungen ausgeführt. Aus: V15 startet im Probelauf, berechnet Werte, schaltet aber keine Verbraucher. Die Demo mit künstlichen Messwerten wird nie wiederhergestellt. Vorher von V15 abgeschaltete Verbraucher bleiben in beiden Fällen ausgeschaltet und müssen manuell geprüft werden. Dies betrifft nur die zentrale Lastabschaltung, nicht die separat freizugebenden evcc- und PV-Steuerungen.",
+          "restore_live_control_on_restart": "Ein: Nach Neustart oder Neuladen (auch nach dem Speichern dieser Einstellungen) übernimmt V15 die vorherige Betriebsart Aus, Aktiv oder Probelauf. In Aktiv schaltet V15 Verbraucher erst bei gültigen Messwerten und erfüllten Sicherheitsprüfungen.\nAus: V15 startet im Probelauf, berechnet Werte, schaltet aber keine Verbraucher.\nDie Demo mit künstlichen Messwerten wird nie wiederhergestellt. Vorher von V15 abgeschaltete Verbraucher bleiben in beiden Fällen ausgeschaltet und müssen manuell geprüft werden. Dies betrifft nur die zentrale Lastabschaltung, nicht die separat freizugebenden evcc- und PV-Steuerungen.",
           "restore_pv_start_on_restart": "Merkt sich, ob der Schalter „V15 PV-Programmstart“ eingeschaltet war, und aktiviert nach einem Neustart oder Neuladen nur diese Steuerung wieder. Es wird dadurch kein Spülprogramm gestartet. Eine alte Startfreigabe wird nicht übernommen. Für einen neuen Spülgang den Startfreigabe-Helfer nach dem Neustart zuerst AUS und dann bewusst wieder EIN schalten.",
           "network_costs_configured": "Nur Informationsanzeige; ändert die aktive V15-Laststeuerung nicht. Verrechnungsmodell für Netzebene 7, wahlweise E-Control-Entwurf 2027 oder eigene Leistungspreise. Keine Rechnung.",
-          "dynamic_load_selection": "Optional: Schaltern Leistungssensoren zuordnen. Bei gültigen, aktuellen Messwerten werden Verbraucher bis zum eingestellten Schwellenwert übersprungen. Die Abschaltreihenfolge bleibt unverändert.",
+          "dynamic_load_selection": "Optional: Verbrauchern Leistungssensoren zuordnen. Bei gültigen, aktuellen Messwerten werden Verbraucher bis zum eingestellten Schwellenwert übersprungen. Die Abschaltreihenfolge bleibt unverändert.",
           "load_minimum_watts": "Bei dynamischer Auswahl wird ein Verbraucher übersprungen, wenn seine gültige Messung bis einschließlich dieses Werts liegt (z. B. 10 W für Standby-Verbraucher)."
         }
       },
@@ -218,7 +218,7 @@
       },
       "restore": {
         "title": "Geschätzte Leistungsaufnahme der Verbraucher (W)",
-        "description": "**Wozu dienen diese Werte?** V15 prüft vor dem automatischen Wiedereinschalten, ob die erwartete Geräteleistung **plus zusätzlichem Puffer** noch in das verfügbare Leistungsbudget passt.\n\n**Bitte für jeden Schalter die konservativ geschätzte maximale Leistungsaufnahme in Watt eingeben**, möglichst einschließlich einer möglichen Einschaltspitze. Kein Durchschnittsverbrauch und **keine kW**. Beispiel: Für ein Gerät mit maximal 600 W trägst Du `600` ein. Zu niedrige Angaben können zu einer Grenzwertüberschreitung führen.\n\n**Ausgewählte Schalter (in derselben Reihenfolge wie die Eingabefelder):**\n{switches}\n\nNur von V15 selbst abgeschaltete Schalter werden automatisch wieder eingeschaltet. Nach Neustart oder Konfigurationsänderung erfolgt keine nachträgliche Rückschaltung.\n\nFür Home-Connect-Pause-Taster die maximal zu erwartende Leistung beim Fortsetzen in Watt eintragen."
+        "description": "**Wozu dienen diese Werte?** V15 prüft vor dem automatischen Wiedereinschalten, ob die erwartete Geräteleistung **plus zusätzlichem Puffer** noch in das verfügbare Leistungsbudget passt.\n\n**Bitte für jeden Verbraucher die konservativ geschätzte maximale Leistungsaufnahme in Watt eingeben**, möglichst einschließlich einer möglichen Einschaltspitze. Kein Durchschnittsverbrauch und **keine kW**. Beispiel: Für ein Gerät mit maximal 600 W trägst Du `600` ein. Zu niedrige Angaben können zu einer Grenzwertüberschreitung führen.\n\n**Ausgewählte Verbraucher (in derselben Reihenfolge wie die Eingabefelder):**\n{switches}\n\nNur von V15 selbst abgeschaltete Verbraucher werden automatisch wieder eingeschaltet. Nach Neustart oder Konfigurationsänderung erfolgt keine nachträgliche Rückschaltung.\n\nFür Home-Connect-Pause-Taster die maximal zu erwartende Leistung beim Fortsetzen in Watt eintragen."
       },
       "evcc": {
         "title": "evcc-Wallbox einrichten",
@@ -286,14 +286,14 @@
         "title": "Österreichische Netz-Leistungsentgelte (unverbindliches Modell)",
         "description": "**Nur Vorschau, keine Stromrechnung.** Die regionalen Preise stammen aus dem E-Control-Entwurf vom 29. Oktober 2026 und sind derzeit nicht verbindlich. Die Einführung des neuen Leistungstarifs erfolgt je Netzbereich zu unterschiedlichen Terminen. V15 erfasst nur vollständige Viertelstunden seit Aktivierung, nicht automatisch die vom Netzbetreiber gemessene höchste Monatsspitze. Bei Eigentarif gelten Deine manuell eingegebenen Werte. Die Angabe der beiden Eigentarifpreise ist im Entwurfsmodus nicht notwendig.",
         "data": {
-          "network_costs_mode": "Tarifmodell (Entwurf 2027 oder eigene Preise)",
+          "network_costs_mode": "Tarifmodell",
           "network_costs_region": "Netzbereich (nicht nur Bundesland)",
           "network_costs_first_cents": "Leistungspreis bis 10 kW (Cent je kW/Monat, nur Eigentarif)",
           "network_costs_higher_cents": "Leistungspreis über 10 kW (Cent je kW/Monat, nur Eigentarif)",
           "network_costs_minimum_kw": "Angenommene Mindestverrechnungsleistung (kW)"
         },
         "data_description": {
-          "network_costs_mode": "Entwurf 2027 = unverbindliche E-Control-Sätze vom 29.10.2026. Eigene Preise = manuelle Eingabe, z. B. laut Netzbetreiberrechnung. Gilt nur, wenn tatsächlich ein entsprechender Leistungstarif verrechnet wird.",
+          "network_costs_mode": "Gilt nur, wenn tatsächlich ein entsprechender Leistungstarif verrechnet wird.",
           "network_costs_region": "Wähle den Netzbereich des Netzbetreibers. Klagenfurt, Linz, Graz, Innsbruck und Kleinwalsertal sind eigene Netzbereiche. Bei eigenen Preisen dient diese Auswahl nur als Orientierung.",
           "network_costs_first_cents": "Nur bei eigener Tarifgrundlage relevant. Für den ersten Anteil der monatlich verrechneten Leistung bis einschließlich 10 kW.",
           "network_costs_higher_cents": "Nur bei eigener Tarifgrundlage relevant. Für den über 10 kW liegenden Anteil der monatlich verrechneten Leistung.",
@@ -302,18 +302,18 @@
       },
       "load_power": {
         "title": "Leistungssensoren zuordnen (optional)",
-        "description": "Wähle für jeden Schalter bei Bedarf einen Sensor für seine tatsächliche Wirkleistung (W oder kW). Eindeutige Gerätezuordnungen werden vorgeschlagen, müssen aber überprüft werden. Bei mehreren Kanälen muss die Zuordnung manuell erfolgen. Verbraucher mit gültiger Messung bis einschließlich des Schwellenwerts werden übersprungen. Ohne Sensor oder bei ungültigen/veralteten Werten gilt die bisherige Reihenfolge. Die Maximalleistung für die Wiedereinschaltung bleibt unverändert.\n\n**Schalter:**\n{switches}",
+        "description": "Wähle für jeden Verbraucher bei Bedarf einen Sensor für seine tatsächliche Wirkleistung (W oder kW). Eindeutige Gerätezuordnungen werden vorgeschlagen, müssen aber überprüft werden. Bei mehreren Kanälen muss die Zuordnung manuell erfolgen. Verbraucher mit gültiger Messung bis einschließlich des Schwellenwerts werden übersprungen. Ohne Sensor oder bei ungültigen/veralteten Werten gilt die bisherige Reihenfolge. Die Maximalleistung für die Wiedereinschaltung bleibt unverändert.\n\n**Verbraucher:**\n{switches}",
         "data": {
           "load_minimum_watts": "Abschaltschwellenwert (W)"
         },
         "data_description": {
-          "load_minimum_watts": "Bei einer gültigen Messung bis einschließlich dieses Werts wird der Schalter übersprungen (z. B. 10 W für Standby-Verbraucher)."
+          "load_minimum_watts": "Bei einer gültigen Messung bis einschließlich dieses Werts wird der Verbraucher übersprungen (z. B. 10 W für Standby-Verbraucher)."
         }
       }
     },
     "error": {
       "reserve_too_high": "Die Sicherheitsreserve muss kleiner als der Grenzwert sein.",
-      "restore_requires_loads": "Wähle mindestens einen abschaltbaren Schalter, um die Wiedereinschaltung zu aktivieren.",
+      "restore_requires_loads": "Wähle mindestens einen abschaltbaren Verbraucher, um die Wiedereinschaltung zu aktivieren.",
       "evcc_current_limits": "Der minimale Ladestrom darf nicht größer als der maximale sein.",
       "evcc_separate_entities": "Lademodus und Maximalstrom müssen unterschiedliche Entitäten sein.",
       "home_connect_requires_restore": "Home Connect erfordert die automatische Wiedereinschaltung.",
@@ -324,8 +324,8 @@
       "pv_selected_invalid": "Home-Connect-Programmauswahl ungültig.",
       "pv_dishwasher_only": "Nur Home-Connect-Geschirrspüler sind für diese Funktion zulässig.",
       "network_cost_missing_rates": "Für einen Eigentarif beide Leistungspreise größer als null eingeben.",
-      "dynamic_loads_require_switches": "Wähle mindestens einen Schalter für die dynamische Abschaltauswahl.",
-      "load_power_sensor_conflict": "Verwende pro Schalter einen eigenen Leistungssensor, nicht den Netzleistungssensor."
+      "dynamic_loads_require_switches": "Wähle mindestens einen Verbraucher für die dynamische Abschaltauswahl.",
+      "load_power_sensor_conflict": "Verwende pro Verbraucher einen eigenen Leistungssensor, nicht den Netzleistungssensor."
     },
     "abort": {
       "no_loads": "Noch keine Verbraucher eingetragen. Über **Verbraucher hinzufügen** auf der Seite der Integration anlegen."
@@ -376,25 +376,25 @@
       "step": {
         "user": {
           "title": "Verbraucher hinzufügen",
-          "description": "Seite 1 von 2: welcher Schalter und welche Lastart.\nAuf der nächsten Seite folgen Leistungen, Zeiten und Rückfallebene.",
+          "description": "Seite 1 von 2: welcher Verbraucher und welche Lastart.\nAuf der nächsten Seite folgen Leistungen, Zeiten und Rückfallebene.",
           "data": {
-            "switch_entity": "Schalter",
+            "switch_entity": "Schaltbare Steckdose oder Relais",
             "priority": "Priorität",
             "load_type": "Lastart",
             "power_sensor": "Leistungssensor 📈 (optional)"
           },
           "data_description": {
-            "switch_entity": "Schalter, den V15 ausschalten darf.",
+            "switch_entity": "Darüber schaltet V15 den Verbraucher ab und wieder ein, z. B. eine schaltbare Steckdose oder ein Relais.\nIn Home Assistant ist das eine Entität vom Typ „Schalter“ (switch).",
             "priority": "1 = wird zuerst abgeworfen. Bei gleichen Werten gilt die alphabetische Reihenfolge der Namen, wie in der Liste.",
-            "load_type": "Einfach: Abwerfen heißt Verzicht (Heizpatrone, Lüftung).\nNachholend: Abwerfen heißt Verschieben – das Gerät holt die Energie danach nach (Powerstation, Geschirrspüler, Kühlgerät, Boiler). Braucht einen Leistungssensor.",
+            "load_type": "Bestimmt, welche Angaben auf dieser oder der nächsten Seite möglich sind.",
             "power_sensor": "Misst die tatsächliche Leistung dieses Verbrauchers (W oder kW). Nie der Netzsensor; je Verbraucher ein eigener Sensor."
           }
         },
         "reconfigure": {
           "title": "Verbraucher bearbeiten",
-          "description": "Rückfallebene am Gerät für diesen Schalter: **{fallback}**.\n\nAlle Angaben außer Schalter und Priorität sind optional – leere Felder verhalten sich wie bisher.",
+          "description": "Rückfallebene am Gerät für diesen Verbraucher: **{fallback}**.\n\nAlle Angaben außer Steckdose/Relais und Priorität sind optional – leere Felder verhalten sich wie bisher.",
           "data": {
-            "switch_entity": "Schalter",
+            "switch_entity": "Schaltbare Steckdose oder Relais",
             "priority": "Priorität",
             "load_type": "Lastart",
             "power_sensor": "Leistungssensor 📈 (optional)",
@@ -405,9 +405,9 @@
             "restore_from_measurement": "Leistung Wiedereinschalten durch Messung ersetzen"
           },
           "data_description": {
-            "switch_entity": "Schalter, den V15 ausschalten darf.",
+            "switch_entity": "Darüber schaltet V15 den Verbraucher ab und wieder ein, z. B. eine schaltbare Steckdose oder ein Relais.\nIn Home Assistant ist das eine Entität vom Typ „Schalter“ (switch).",
             "priority": "1 = wird zuerst abgeworfen. Bei gleichen Werten gilt die alphabetische Reihenfolge der Namen, wie in der Liste.",
-            "load_type": "Einfach: Abwerfen heißt Verzicht (Heizpatrone, Lüftung).\nNachholend: Abwerfen heißt Verschieben – das Gerät holt die Energie danach nach (Powerstation, Geschirrspüler, Kühlgerät, Boiler). Braucht einen Leistungssensor.",
+            "load_type": "Bestimmt, welche Angaben auf dieser oder der nächsten Seite möglich sind.",
             "power_sensor": "Misst die tatsächliche Leistung dieses Verbrauchers (W oder kW). Nie der Netzsensor; je Verbraucher ein eigener Sensor.",
             "shed_watts": "Leistung im normalen Betrieb – keine Anlaufspitze (es zählt der Viertelstunden-Mittelwert).\nGilt auch für das Wiedereinschalten, wenn dort nichts eingetragen ist.",
             "shed_from_measurement": "Mit Leistungssensor: V15 verwendet die gemessene bzw. gelernte Leistung, die Eingabe bleibt Rückfallwert.\nOhne Eingabe wird der Verbraucher erst genutzt, wenn ein plausibler Messwert vorliegt.",
@@ -468,7 +468,7 @@
         },
         "details": {
           "title": "Leistungen, Zeiten und Rückfallebene",
-          "description": "Rückfallebene am Gerät für diesen Schalter: **{fallback}**.\n\nAlle Angaben sind optional – leere Felder verhalten sich wie bisher.",
+          "description": "Rückfallebene am Gerät für diesen Verbraucher: **{fallback}**.\n\nAlle Angaben sind optional – leere Felder verhalten sich wie bisher.",
           "data": {
             "shed_watts": "Leistung Abwerfen (W)",
             "shed_from_measurement": "Leistung Abwerfen durch Messung ersetzen",
@@ -536,22 +536,22 @@
         }
       },
       "error": {
-        "load_already_configured": "Dieser Schalter ist bereits als Verbraucher eingetragen.",
+        "load_already_configured": "Diese Steckdose bzw. dieses Relais ist bereits als Verbraucher eingetragen.",
         "load_power_sensor_conflict": "Der Leistungssensor darf nicht der Netzsensor sein und nur einem Verbraucher zugeordnet werden.",
         "deferrable_needs_sensor": "Lastart „Nachholend“ braucht einen Leistungssensor.",
         "deferrable_needs_limit": "Lastart „Nachholend“ braucht eine maximal nutzbare Energie oder eine maximale Ausschaltzeit.",
         "restore_without_shed_power": "Leistung Wiedereinschalten ohne Leistung Abwerfen ist nicht möglich – bitte Leistung Abwerfen eintragen oder durch Messung ersetzen.",
         "min_off_above_max_off": "Die Mindest-Ausschaltzeit ist größer als die maximale Ausschaltzeit.",
-        "fallback_not_supported": "Dieser Schalter bietet keine Rückfallebene am Gerät (nur Tasmota).",
+        "fallback_not_supported": "Diese Steckdose bzw. dieses Relais bietet keine Rückfallebene am Gerät (nur Tasmota).",
         "fallback_needs_max_off": "Für die Rückfallebene am Gerät bitte eine maximale Ausschaltzeit eintragen.",
         "non_critical_required": "Ohne Rückfallebene am Gerät bitte bestätigen, dass der Verbraucher unkritisch ist.",
-        "fields_changed": "Lastart oder Schalter geändert – die passenden Felder werden jetzt angezeigt.\nBitte prüfen und erneut absenden.",
+        "fields_changed": "Lastart oder Steckdose/Relais geändert – die passenden Felder werden jetzt angezeigt.\nBitte prüfen und erneut absenden.",
         "watchdog_below_max_off": "Der Wächter muss später einschalten als die maximale Ausschaltzeit, sonst kommt er V15 zuvor.",
         "min_shed_needs_sensor": "Die Mindestleistung zum Abwerfen braucht einen Leistungssensor.",
         "min_shed_above_shed_power": "Die Mindestleistung zum Abwerfen ist größer als die Leistung Abwerfen – der Verbraucher würde nie abgeworfen."
       },
       "abort": {
-        "already_configured": "Dieser Schalter ist bereits als Verbraucher eingetragen.",
+        "already_configured": "Diese Steckdose bzw. dieses Relais ist bereits als Verbraucher eingetragen.",
         "reconfigure_successful": "Verbraucher gespeichert."
       }
     }
@@ -559,14 +559,20 @@
   "selector": {
     "load_type": {
       "options": {
-        "simple": "Einfach (Abwerfen = Verzicht)",
-        "deferrable": "Nachholend (Abwerfen = Verschieben) 🔋"
+        "simple": "Einfach – Abwerfen heißt Verzicht (z. B. Heizpatrone, Lüftung)",
+        "deferrable": "Nachholend 🔋 – Abwerfen heißt Verschieben, das Gerät holt die Energie danach nach (z. B. Powerstation, Geschirrspüler, Kühlgerät, Boiler). Braucht einen Leistungssensor"
       }
     },
     "forecast_model": {
       "options": {
-        "current": "Aktuelle Leistung",
-        "trend": "Trend (Mittelwert der letzten 3 Minuten)"
+        "current": "Aktuelle Leistung (Standard) – warnt am frühesten, auch bei kurzen Spitzen wie einem Wasserkocher",
+        "trend": "Trend – rechnet mit dem Mittelwert der letzten 3 Minuten. Weniger unnötige Abschaltungen, bei plötzlichem Anstieg aber spätere Warnung; etwas mehr Sicherheitsreserve einplanen"
+      }
+    },
+    "network_costs_mode": {
+      "options": {
+        "draft2027": "Entwurf 2027 – unverbindliche E-Control-Sätze vom 29.10.2026",
+        "manual": "Eigene Preise – selbst eingeben, z. B. laut Rechnung des Netzbetreibers"
       }
     }
   },

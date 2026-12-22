@@ -40,6 +40,21 @@ class TestFlowTranslations(unittest.TestCase):
                 self.assertEqual(set(form["data"]), fields)
                 self.assertEqual(set(form["data_description"]), fields)
 
+    def test_every_choice_is_translated_with_its_own_explanation(self):
+        """No raw values such as "current" in a list; each choice explains itself."""
+        source = (ROOT/"config_flow.py").read_text()
+        self.assertNotIn('vol.In(["', source)
+        choices = {"load_type": {"simple", "deferrable"},
+                   "forecast_model": {"current", "trend"},
+                   "network_costs_mode": {"draft2027", "manual"}}
+        self.assertEqual(source.count("SelectSelector(SelectSelectorConfig("), len(choices))
+        for content in (self.de, self.en, self.strings):
+            self.assertEqual(set(content["selector"]), set(choices))
+            for key, values in choices.items():
+                options = content["selector"][key]["options"]
+                self.assertEqual(set(options), values)
+                self.assertTrue(all(" – " in text for text in options.values()))
+
     def test_second_page_contains_visible_explanation(self):
         for language, content in (("de", self.de), ("en", self.en)):
             for section in ("config", "options"):

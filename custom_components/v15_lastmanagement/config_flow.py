@@ -269,7 +269,9 @@ def network_cost_schema(previous=None):
     v = previous or {}
     return vol.Schema({
         vol.Required(CONF_COST_MODE, default=v.get(CONF_COST_MODE, "draft2027")):
-            vol.In(["draft2027", "manual"]),
+            SelectSelector(SelectSelectorConfig(
+                options=["draft2027", "manual"], mode=SelectSelectorMode.LIST,
+                translation_key=CONF_COST_MODE)),
         vol.Required(CONF_COST_REGION,
                      default=v.get(CONF_COST_REGION, "Burgenland")):
             vol.In(sorted(DRAFT_2027_NE7)),
