@@ -398,6 +398,7 @@
             "power_sensor": "Leistungssensor 📈 (optional)",
             "shed_watts": "Leistung Abwerfen (W)",
             "shed_from_measurement": "Leistung Abwerfen durch Messung ersetzen",
+            "minimum_shed_watts": "Mindestleistung zum Abwerfen (W)",
             "restore_watts": "Leistung Wiedereinschalten (W)",
             "restore_from_measurement": "Leistung Wiedereinschalten durch Messung ersetzen"
           },
@@ -408,6 +409,7 @@
             "power_sensor": "Misst die tatsächliche Leistung dieses Verbrauchers (W oder kW). Nie der Netzsensor; je Verbraucher ein eigener Sensor.",
             "shed_watts": "Leistung im normalen Betrieb – keine Anlaufspitze (es zählt der Viertelstunden-Mittelwert).\nGilt auch für das Wiedereinschalten, wenn dort nichts eingetragen ist.",
             "shed_from_measurement": "Mit Leistungssensor: V15 verwendet die gemessene bzw. gelernte Leistung, die Eingabe bleibt Rückfallwert.\nOhne Eingabe wird der Verbraucher erst genutzt, wenn ein plausibler Messwert vorliegt.",
+            "minimum_shed_watts": "Nur abwerfen, wenn der Verbraucher gerade mindestens so viel zieht – sonst kommt der nächste an die Reihe.\nBeispiel Geschirrspüler: 300 W. Beim Umwälzen (60 W) bleibt er in Ruhe, beim Heizen (2 kW) darf er abgeworfen werden. Jedes harte Abschalten kann das Gerät belasten.\nLeer = gemeinsame Abschaltschwelle. Braucht einen Leistungssensor; ohne aktuellen Messwert wird nicht abgeworfen.",
             "restore_watts": "Leistung direkt nach dem Wiedereinschalten, z. B. Nachladen einer Powerstation (240 W statt 100 W im Betrieb). Leer = Leistung Abwerfen.",
             "restore_from_measurement": "Mit Leistungssensor: V15 lernt die Nachholleistung aus den ersten Minuten nach dem Wiedereinschalten (Median, mindestens 3 Vorgänge).\nBis dahin gilt die eingetragene Leistung Wiedereinschalten, sonst die höchste plausible Messung."
           },
@@ -468,12 +470,14 @@
           "data": {
             "shed_watts": "Leistung Abwerfen (W)",
             "shed_from_measurement": "Leistung Abwerfen durch Messung ersetzen",
+            "minimum_shed_watts": "Mindestleistung zum Abwerfen (W)",
             "restore_watts": "Leistung Wiedereinschalten (W)",
             "restore_from_measurement": "Leistung Wiedereinschalten durch Messung ersetzen"
           },
           "data_description": {
             "shed_watts": "Leistung im normalen Betrieb – keine Anlaufspitze (es zählt der Viertelstunden-Mittelwert).\nGilt auch für das Wiedereinschalten, wenn dort nichts eingetragen ist.",
             "shed_from_measurement": "Mit Leistungssensor: V15 verwendet die gemessene bzw. gelernte Leistung, die Eingabe bleibt Rückfallwert.\nOhne Eingabe wird der Verbraucher erst genutzt, wenn ein plausibler Messwert vorliegt.",
+            "minimum_shed_watts": "Nur abwerfen, wenn der Verbraucher gerade mindestens so viel zieht – sonst kommt der nächste an die Reihe.\nBeispiel Geschirrspüler: 300 W. Beim Umwälzen (60 W) bleibt er in Ruhe, beim Heizen (2 kW) darf er abgeworfen werden. Jedes harte Abschalten kann das Gerät belasten.\nLeer = gemeinsame Abschaltschwelle. Braucht einen Leistungssensor; ohne aktuellen Messwert wird nicht abgeworfen.",
             "restore_watts": "Leistung direkt nach dem Wiedereinschalten, z. B. Nachladen einer Powerstation (240 W statt 100 W im Betrieb). Leer = Leistung Abwerfen.",
             "restore_from_measurement": "Mit Leistungssensor: V15 lernt die Nachholleistung aus den ersten Minuten nach dem Wiedereinschalten (Median, mindestens 3 Vorgänge).\nBis dahin gilt die eingetragene Leistung Wiedereinschalten, sonst die höchste plausible Messung."
           },
@@ -540,7 +544,9 @@
         "fallback_needs_max_off": "Für die Rückfallebene am Gerät bitte eine maximale Ausschaltzeit eintragen.",
         "non_critical_required": "Ohne Rückfallebene am Gerät bitte bestätigen, dass der Verbraucher unkritisch ist.",
         "fields_changed": "Lastart oder Schalter geändert – die passenden Felder werden jetzt angezeigt.\nBitte prüfen und erneut absenden.",
-        "watchdog_below_max_off": "Der Wächter muss später einschalten als die maximale Ausschaltzeit, sonst kommt er V15 zuvor."
+        "watchdog_below_max_off": "Der Wächter muss später einschalten als die maximale Ausschaltzeit, sonst kommt er V15 zuvor.",
+        "min_shed_needs_sensor": "Die Mindestleistung zum Abwerfen braucht einen Leistungssensor.",
+        "min_shed_above_shed_power": "Die Mindestleistung zum Abwerfen ist größer als die Leistung Abwerfen – der Verbraucher würde nie abgeworfen."
       },
       "abort": {
         "already_configured": "Dieser Schalter ist bereits als Verbraucher eingetragen.",

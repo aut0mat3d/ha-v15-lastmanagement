@@ -398,6 +398,7 @@
             "power_sensor": "Power sensor 📈 (optional)",
             "shed_watts": "Power when shedding (W)",
             "shed_from_measurement": "Replace shedding power by measurement",
+            "minimum_shed_watts": "Minimum power for shedding (W)",
             "restore_watts": "Power when switching back on (W)",
             "restore_from_measurement": "Replace restore power by measurement"
           },
@@ -408,6 +409,7 @@
             "power_sensor": "Measures the actual power of this load (W or kW). Never the grid sensor; one sensor per load.",
             "shed_watts": "Power in normal operation – not the startup peak (the 15-minute average is what counts).\nAlso used for switching back on if nothing is entered there.",
             "shed_from_measurement": "With a power sensor: V15 uses the measured or learned power; the entered value stays the fallback.\nWithout an entered value the load is used only once a plausible reading exists.",
+            "minimum_shed_watts": "Only shed the load while it draws at least this much right now – otherwise the next one is used.\nExample dishwasher: 300 W. While circulating (60 W) it is left alone, while heating (2 kW) it may be shed. Every hard switch-off can put stress on the device.\nEmpty = common switch-off threshold. Needs a power sensor; without a current measurement the load is not shed.",
             "restore_watts": "Power right after switching back on, e.g. a power station recharging (240 W instead of 100 W in operation). Empty = power when shedding.",
             "restore_from_measurement": "With a power sensor: V15 learns the catch-up power from the first minutes after switching back on (median, at least 3 events).\nUntil then the entered restore power applies, otherwise the highest plausible reading."
           },
@@ -468,12 +470,14 @@
           "data": {
             "shed_watts": "Power when shedding (W)",
             "shed_from_measurement": "Replace shedding power by measurement",
+            "minimum_shed_watts": "Minimum power for shedding (W)",
             "restore_watts": "Power when switching back on (W)",
             "restore_from_measurement": "Replace restore power by measurement"
           },
           "data_description": {
             "shed_watts": "Power in normal operation – not the startup peak (the 15-minute average is what counts).\nAlso used for switching back on if nothing is entered there.",
             "shed_from_measurement": "With a power sensor: V15 uses the measured or learned power; the entered value stays the fallback.\nWithout an entered value the load is used only once a plausible reading exists.",
+            "minimum_shed_watts": "Only shed the load while it draws at least this much right now – otherwise the next one is used.\nExample dishwasher: 300 W. While circulating (60 W) it is left alone, while heating (2 kW) it may be shed. Every hard switch-off can put stress on the device.\nEmpty = common switch-off threshold. Needs a power sensor; without a current measurement the load is not shed.",
             "restore_watts": "Power right after switching back on, e.g. a power station recharging (240 W instead of 100 W in operation). Empty = power when shedding.",
             "restore_from_measurement": "With a power sensor: V15 learns the catch-up power from the first minutes after switching back on (median, at least 3 events).\nUntil then the entered restore power applies, otherwise the highest plausible reading."
           },
@@ -540,7 +544,9 @@
         "fallback_needs_max_off": "Please enter a maximum off time for the device fallback.",
         "non_critical_required": "Without device fallback, please confirm that the load is non-critical.",
         "fields_changed": "Load type or switch changed – the matching fields are shown now.\nPlease check and submit again.",
-        "watchdog_below_max_off": "The watchdog must switch on later than the maximum off time, otherwise it acts before V15."
+        "watchdog_below_max_off": "The watchdog must switch on later than the maximum off time, otherwise it acts before V15.",
+        "min_shed_needs_sensor": "The minimum power for shedding needs a power sensor.",
+        "min_shed_above_shed_power": "The minimum power for shedding is higher than the shedding power – the load would never be shed."
       },
       "abort": {
         "already_configured": "This switch is already configured as a load.",

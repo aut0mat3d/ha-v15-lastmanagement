@@ -43,7 +43,7 @@ from .loads import (
     CONF_LOAD_TYPE, LOAD_TYPES, LOAD_SIMPLE, LOAD_DEFERRABLE, CONF_SHED_MEASURED, CONF_RESTORE_W,
     CONF_RESTORE_MEASURED, CONF_MIN_OFF_MIN, CONF_MIN_ON_MIN, CONF_MAX_OFF_MIN, CONF_MAX_REQUESTS,
     CONF_QUOTA_H, CONF_MAX_DEFICIT_WH, CONF_QUOTA_WH, CONF_LOSS_PCT, DEFAULT_LOSS_PCT,
-    CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL, CONF_WATCHDOG_MIN, CONF_LIMIT_PRIORITY, SECTION_TIMES, SECTION_ACCOUNT, SECTION_FALLBACK,
+    CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL, CONF_WATCHDOG_MIN, CONF_LIMIT_PRIORITY, CONF_MIN_SHED_W, SECTION_TIMES, SECTION_ACCOUNT, SECTION_FALLBACK,
     SECTIONS, DETAIL_KEYS, FALLBACK_NONE, DEFERRABLE_MARK, DEFAULT_MIN_OFF_MIN, fallback_capability, flatten_sections,
     section_values, detail_error, needs_non_critical,
 )
@@ -701,6 +701,8 @@ def load_details_schema(values, *, new, deferrable, capability, watchdog=None):
             _box(10, 25000, 1, "W"),
         # The form shows what applies: new loads checked, existing loads as stored.
         vol.Optional(CONF_SHED_MEASURED, default=flag(CONF_SHED_MEASURED, new)): BooleanSelector(),
+        vol.Optional(CONF_MIN_SHED_W, description=suggested(CONF_MIN_SHED_W)):
+            _box(10, 25000, 1, "W"),
         vol.Optional(CONF_RESTORE_W, description=suggested(CONF_RESTORE_W)):
             _box(10, 25000, 1, "W"),
         vol.Optional(CONF_RESTORE_MEASURED, default=flag(CONF_RESTORE_MEASURED, new)): BooleanSelector(),

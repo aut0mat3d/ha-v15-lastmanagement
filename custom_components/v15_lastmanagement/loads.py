@@ -27,6 +27,8 @@ LOAD_SIMPLE = "simple"          # shedding means doing without
 LOAD_DEFERRABLE = "deferrable"  # shedding means postponing (storage-like)
 LOAD_TYPES = (LOAD_SIMPLE, LOAD_DEFERRABLE)
 CONF_SHED_MEASURED = "shed_from_measurement"
+# Shed only while it draws at least this much right now (why: load_power_logic.py).
+CONF_MIN_SHED_W = "minimum_shed_watts"  # empty = common threshold
 CONF_RESTORE_W = "restore_watts"  # empty = shed_watts
 CONF_RESTORE_MEASURED = "restore_from_measurement"
 CONF_MIN_OFF_MIN = "min_off_minutes"
@@ -58,7 +60,7 @@ ACCOUNT_KEYS = SECTIONS[SECTION_ACCOUNT]
 BOOL_KEYS = (CONF_SHED_MEASURED, CONF_RESTORE_MEASURED, CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL)
 # Shown checked in the form unless stored as False; absent means off at runtime.
 DEFAULT_ON_KEYS = (CONF_SHED_MEASURED, CONF_DEVICE_FALLBACK)
-DETAIL_KEYS = (CONF_LOAD_TYPE, CONF_SHED_MEASURED, CONF_RESTORE_W, CONF_RESTORE_MEASURED,
+DETAIL_KEYS = (CONF_LOAD_TYPE, CONF_SHED_MEASURED, CONF_MIN_SHED_W, CONF_RESTORE_W, CONF_RESTORE_MEASURED,
                *SECTIONS[SECTION_TIMES], *ACCOUNT_KEYS, CONF_DEVICE_FALLBACK, CONF_WATCHDOG_MIN, CONF_NON_CRITICAL)
 
 # Device-side fallback ("lease"): the device switches itself on again unless
@@ -95,6 +97,16 @@ def min_off_seconds(details):
     if not math.isfinite(minutes) or minutes < 0:
         minutes = DEFAULT_MIN_OFF_MIN
     return int(minutes * 60)
+
+
+def minimum_shed_watts(details):
+    """Switch -> own minimum power for shedding, from the loads' details."""
+    result = {}
+    for switch, values in (details or {}).items():
+        watts = _valid_watts((values or {}).get(CONF_MIN_SHED_W))
+        if watts is not None:
+            result[switch] = watts
+    return result
 
 
 def fallback_capability(platform):
@@ -160,6 +172,11 @@ def detail_error(data, capability):
         return "deferrable_needs_sensor"
     if deferrable and not data.get(CONF_MAX_DEFICIT_WH) and not data.get(CONF_MAX_OFF_MIN):
         return "deferrable_needs_limit"
+    min_shed = data.get(CONF_MIN_SHED_W)
+    if min_shed and not data.get(CONF_POWER_SENSOR):
+        return "min_shed_needs_sensor"
+    if min_shed and data.get(CONF_SHED_W) and min_shed > data[CONF_SHED_W]:
+        return "min_shed_above_shed_power"
     if (not data.get(CONF_SHED_W) and not data.get(CONF_SHED_MEASURED)
             and (data.get(CONF_RESTORE_W) or data.get(CONF_RESTORE_MEASURED))):
         return "restore_without_shed_power"

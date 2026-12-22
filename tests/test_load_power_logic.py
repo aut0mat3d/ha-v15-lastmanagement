@@ -37,6 +37,38 @@ class TestLoadSelection(unittest.TestCase):
             self.mapping if mapping is None else mapping, minimum, self.now, 120,
         )
 
+    def choose_own(self, own):
+        return mod.choose_switch(
+            ["switch.a", "switch.b", "switch.c"], self.states.get,
+            self.mapping, 10, self.now, 120, own_minimum=own)
+
+    def test_own_minimum_power(self):
+        """Dishwasher: 60 W circulating is left alone, heating may be shed."""
+        own = {"switch.a": 300}
+        self.set_power("sensor.a", 60)
+        self.assertEqual(self.choose_own(own), "switch.b")
+        self.assertEqual(self.choose_own({}), "switch.a")      # common threshold as before
+        for watts, expected in ((299, "switch.b"), (300, "switch.a"), (2000, "switch.a")):
+            self.set_power("sensor.a", watts)
+            self.assertEqual(self.choose_own(own), expected)
+
+    def test_own_minimum_needs_a_current_measurement(self):
+        own = {"switch.a": 300}
+        self.set_power("sensor.a", 2000, age=121)              # stale
+        self.assertEqual(self.choose_own(own), "switch.b")
+        self.set_power("sensor.a", "unavailable")
+        self.assertEqual(self.choose_own(own), "switch.b")
+        self.assertEqual(self.choose_own({"switch.b": 900}), "switch.a")
+        self.assertIsNone(mod.choose_switch(
+            ["switch.c"], self.states.get, {}, 10, self.now, 120, own_minimum={"switch.c": 50}))
+
+    def test_own_minimum_below_common_threshold_and_capacity(self):
+        self.set_power("sensor.a", 60)
+        result = mod.shedding_capacity(
+            ["switch.a", "switch.b"], self.states.get, self.mapping, {}, 10, self.now, 120,
+            own_minimum={"switch.a": 300})
+        self.assertEqual((result["measured_w"], result["standby_switches"]), (800, ["switch.a"]))
+
     def test_priority_and_standby(self):
         self.assertEqual(self.choose(), "switch.b")
         self.set_power("sensor.a", 40)

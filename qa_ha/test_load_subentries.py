@@ -4,6 +4,8 @@ The migration must keep every existing setting, assignment and priority;
 the coordinator must see exactly the same flat load configuration as before.
 """
 
+import pytest
+
 from homeassistant.config_entries import SOURCE_USER, SOURCE_RECONFIGURE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -833,3 +835,53 @@ def test_reserve_check():
     assert not check(now, None, ok, True)
     assert not check(now, 100.0, {**ok, "at_risk": True}, True)
     assert not check(now.replace(minute=14), 100.0, ok, True)  # just before the reset
+
+
+@pytest.mark.parametrize(("dynamic", "watts", "shed"), [
+    (False, "60", False), (False, "2000", True), (True, "60", False), (True, "2000", True)])
+async def test_minimum_shed_power(hass: HomeAssistant, freezer, dynamic, watts, shed):
+    """A dishwasher at 60 W is skipped, the next load is shed instead."""
+    from datetime import datetime, timedelta, timezone
+    start = datetime(2026, 12, 21, 21, 0, 2, tzinfo=timezone.utc)
+    freezer.move_to(start)
+    entry = await setup_legacy(hass)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "dynamic_load_selection": dynamic})
+    first = loads_of(entry)[0]
+    hass.config_entries.async_update_subentry(entry, first, data={
+        **first.data, "power_sensor": PW[0], "minimum_shed_watts": 300})
+    await hass.async_block_till_done()
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    lab_switch_services(hass)
+    await monitor.async_set_operating_mode("active")
+    for second in range(0, 75, 5):
+        freezer.move_to(start + timedelta(seconds=second))
+        hass.states.async_set(GRID, "9000", {"unit_of_measurement": "W"}, force_update=True)
+        hass.states.async_set(PW[0], watts, {"unit_of_measurement": "W"}, force_update=True)
+        for sensor in PW[1:]:
+            hass.states.async_set(sensor, "50", {"unit_of_measurement": "W"}, force_update=True)
+        await hass.async_block_till_done()
+    assert monitor.load_overview()[SW[0]]["minimum_shed_w"] == 300
+    off = [s for s in SW if hass.states.get(s).state == "off"]
+    assert (SW[0] in off) is shed
+    assert off                                            # otherwise the next one is shed
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_minimum_shed_power_form_errors(hass: HomeAssistant):
+    entry = await setup_legacy(hass)
+    from homeassistant.helpers import entity_registry as er
+    plug = er.async_get(hass).async_get_or_create(
+        "switch", "zha", "dish", suggested_object_id="dish").entity_id
+    hass.states.async_set(plug, "on", {"friendly_name": "Dish"})
+    base = {"switch_entity": plug, "priority": 7, "shed_watts": 2000,
+            "fallback": {"non_critical": True}}
+    result = await _add(hass, entry, {**base, "minimum_shed_watts": 300})
+    assert result["errors"]["base"] == "min_shed_needs_sensor"
+    result = await submit(hass, await _start(hass, entry), {
+        **base, "power_sensor": PW[0].replace("lab", "dish"), "minimum_shed_watts": 2500})
+    assert result["errors"]["base"] == "min_shed_above_shed_power"
+    result = await submit(hass, result, {
+        "shed_watts": 2000, "minimum_shed_watts": 300, "fallback": {"non_critical": True}})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["minimum_shed_watts"] == 300

@@ -25,7 +25,7 @@ from .const import (
 from .math_v15 import quarter_start, calculate, completed_quarter, required_reduction
 from .restore_logic import power_headroom_ok, periods_satisfied
 from .load_power_logic import choose_switch, shedding_capacity
-from .loads import load_settings, min_off_seconds, CONF_LOAD_DETAILS, CONF_SHED_W, CONF_MAX_OFF_MIN, CONF_DEVICE_FALLBACK, CONF_LIMIT_PRIORITY
+from .loads import load_settings, min_off_seconds, minimum_shed_watts, CONF_LOAD_DETAILS, CONF_SHED_W, CONF_MAX_OFF_MIN, CONF_DEVICE_FALLBACK, CONF_LIMIT_PRIORITY
 from .load_learning import LoadLearner, effective_powers
 from .load_limits import (
     BLOCK_GUARD, RESTART_GAP_S, LoadUsage, shed_block, forced_restore, remaining, shed_rate, local_day, update_account,
@@ -72,6 +72,13 @@ class V15Monitor:
             and isinstance(sensor, str) and sensor.startswith("sensor.")
             and sensor != self.grid_entity
         }
+        # Own minimum power for shedding; its sensor counts even without the
+        # metered load selection for all loads.
+        self.min_shed_w = minimum_shed_watts(self.config.get(CONF_LOAD_DETAILS))
+        self.selection_sensors = {
+            **{s: configured_sensors[s] for s in self.min_shed_w
+               if s in configured_sensors and configured_sensors[s] != self.grid_entity},
+            **self.load_power_sensors}
         self.listeners = []
         self.subscribers = []
         self.enabled = False  # No actuation on restart or reload.
@@ -364,9 +371,10 @@ class V15Monitor:
 
     def _first_on_switch(self):
         return choose_switch(
-            self._sheddable_loads(), self.hass.states.get, self.load_power_sensors,
+            self._sheddable_loads(), self.hass.states.get, self.selection_sensors,
             float(self.config.get(CONF_LOAD_MIN_W, DEFAULT_LOAD_MIN_W)),
             dt_util.utcnow(), int(self.config.get(CONF_STALE, DEFAULT_STALE)),
+            own_minimum=self.min_shed_w,
         )
 
     def _shedding_information(self, now, watts, elapsed, trusted):
@@ -392,12 +400,13 @@ class V15Monitor:
             result["required_w"] = reduction["required_w"]
             result["reduction_status"] = reduction["status"]
         capacity = shedding_capacity(
-            self.load_entities, self.hass.states.get, self.load_power_sensors,
+            self.load_entities, self.hass.states.get, self.selection_sensors,
             self.config.get(CONF_RESTORE_POWERS, {}) or {},
             float(self.config.get(CONF_LOAD_MIN_W, DEFAULT_LOAD_MIN_W)),
             dt_util.utcnow(), int(self.config.get(CONF_STALE, DEFAULT_STALE)),
             excluded=(set(self.pending_off) | set(self.pending_on) | set(self.managed_off)
                       | {s for s in self.load_entities if s not in self._sheddable_loads()}),
+            own_minimum=self.min_shed_w,
         )
         result.update(capacity)
         result["capacity_status"] = result.pop("status")
@@ -546,6 +555,7 @@ class V15Monitor:
                 "state": learner.state() if learner else None,
                 "shed_block": self.shed_blocks.get(switch),
                 "waiting_for_reserve": self.limit_waiting.get(switch),
+                "minimum_shed_w": self.min_shed_w.get(switch),
                 **remaining(self._details(switch), self.usage.get(switch) or LoadUsage()),
                 "last_catch_up": learner.catch_ups[-1] if learner and learner.catch_ups else None,
                 "running_minutes": learned.get("samples", 0),
@@ -926,9 +936,9 @@ class V15Monitor:
             self.listeners.append(async_track_state_change_event(
                 self.hass, self.evcc.observed_entities, self.update
             ))
-        if self.load_power_sensors:
+        if self.selection_sensors:
             self.listeners.append(async_track_state_change_event(
-                self.hass, list(set(self.load_power_sensors.values())), self.update
+                self.hass, list(set(self.selection_sensors.values())), self.update
             ))
         if self.load_entities:
             self.listeners.append(async_track_state_change_event(
