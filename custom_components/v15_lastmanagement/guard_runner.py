@@ -54,7 +54,9 @@ class GuardRunner:
             if switch in self._busy:
                 continue
             if switch in self.monitor.managed_off and guard.use_rule and guard.ready:
-                if guard.renewed is None or (now - guard.renewed).total_seconds() >= logic.RENEW_S:
+                # Off/Trial/Demo: no renewal, the device switches on by itself.
+                if self.monitor.enabled and (guard.renewed is None
+                        or (now - guard.renewed).total_seconds() >= logic.RENEW_S):
                     self._start(switch, guard.async_renew())
                 continue
             if guard.ready or guard.status == logic.STATUS_UNSUPPORTED:

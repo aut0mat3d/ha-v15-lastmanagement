@@ -26,7 +26,7 @@ from .const import (
 from .math_v15 import TrendAverage, quarter_start, calculate, completed_quarter, required_reduction
 from .restore_logic import power_headroom_ok, periods_satisfied
 from .load_power_logic import choose_switch, shedding_capacity
-from .loads import load_settings, min_off_seconds, minimum_shed_watts, CONF_LOAD_DETAILS, CONF_SHED_W, CONF_MAX_OFF_MIN, CONF_DEVICE_FALLBACK, CONF_LIMIT_PRIORITY
+from .loads import load_settings, min_off_seconds, minimum_shed_watts, CONF_LOAD_DETAILS, CONF_SHED_W, CONF_MAX_OFF_MIN, CONF_DEVICE_FALLBACK, CONF_LIMIT_PRIORITY, CONF_RESTORE_ANY_MODE
 from .load_learning import LoadLearner, effective_powers
 from .load_limits import (
     BLOCK_GUARD, RESTART_GAP_S, LoadUsage, shed_block, forced_restore, remaining, shed_rate, local_day, update_account,
@@ -358,15 +358,23 @@ class V15Monitor:
         margin_w = float(self.config.get(CONF_RESTORE_MARGIN, DEFAULT_RESTORE_MARGIN))
         return load_w is not None and power_headroom_ok(watts, cal["budget_kw"], load_w, margin_w)
 
+    def _may_end_off_time(self, entity_id):
+        """Off and Trial never switch. Only exception: the owner allowed it for
+        this load. Demo never does."""
+        return not self.demo_data and (
+            self.enabled or bool(self._details(entity_id).get(CONF_RESTORE_ANY_MODE)))
+
     def _forced_restore_candidate(self, now, watts, cal, trusted):
         """First V15-shed load whose own limit is reached (max off, quota,
         maximum usable energy). By default the quarter-hour limit has
         priority: it waits for enough reserve. Only a load with the priority
-        unchecked is switched on regardless of the budget."""
+        unchecked is switched on regardless of the budget. Active mode only,
+        see _may_end_off_time."""
         self.limit_waiting = {}
         for switch in tuple(self.managed_off):
             state = self.hass.states.get(switch)
-            if state is None or state.state != STATE_OFF or switch in self.pending_on:
+            if (state is None or state.state != STATE_OFF or switch in self.pending_on
+                    or not self._may_end_off_time(switch)):
                 continue
             reason = forced_restore(self._details(switch), self.usage.setdefault(switch, LoadUsage()))
             if not reason:
@@ -470,7 +478,8 @@ class V15Monitor:
                 self.restore_candidate = None
                 self.restore_since = None
                 _LOGGER.info("V15 released managed switch after ON: %s", entity_id)
-                if (not ours and self.guard_runner is not None
+                # In Off/Trial the device ends the off time itself: nothing to report.
+                if (not ours and self.enabled and self.guard_runner is not None
                         and getattr(getattr(new_state, "context", None), "user_id", None) is None):
                     self.guard_runner.foreign_on(entity_id)
             guard = self.guards.get(entity_id)
@@ -576,6 +585,9 @@ class V15Monitor:
         if not self.auto_restore_enabled:
             return None, "Automatische Wiedereinschaltung in den Optionen deaktiviert"
         if not self.enabled or self.demo_data or self.simulation:
+            left_off = [s for s in self.managed_off if not self.demo_data and not self._may_end_off_time(s)]
+            if left_off:
+                return None, ("Betriebsart schaltet nicht – noch ausgeschaltet: " + ", ".join(left_off))
             return None, "Aktive Laststeuerung nicht eingeschaltet"
         if not self.managed_off:
             return None, "Keine von V15 bestätigten Abschaltungen vorhanden"
@@ -769,7 +781,6 @@ class V15Monitor:
         forced, forced_reason = (
             (None, None) if self.demo_data else self._forced_restore_candidate(now, watts, cal, trusted))
         if forced is not None and not self.control_busy and not self.action_pending:
-            # The load's own limit: in every mode.
             self.action_pending = True
             self.hass.async_create_task(self.async_force_restore(forced, forced_reason))
             return
@@ -905,7 +916,8 @@ class V15Monitor:
         self.control_busy = True
         try:
             state = self.hass.states.get(entity_id)
-            if entity_id not in self.managed_off or state is None or state.state != STATE_OFF:
+            if (entity_id not in self.managed_off or state is None or state.state != STATE_OFF
+                    or not self._may_end_off_time(entity_id)):  # mode changed meanwhile
                 return
             now = dt_util.now()
             self.pending_on[entity_id] = now

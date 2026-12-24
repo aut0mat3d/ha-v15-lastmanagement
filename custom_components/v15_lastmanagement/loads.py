@@ -38,6 +38,8 @@ CONF_MAX_REQUESTS = "max_requests_per_day"  # empty/0 = unlimited
 CONF_QUOTA_H = "daily_quota_hours"
 # The quarter-hour limit wins over the load's own limits (default; only False is stored).
 CONF_LIMIT_PRIORITY = "limit_priority"
+# Exception per load: V15 may end the load's off time in Off and Trial, too.
+CONF_RESTORE_ANY_MODE = "restore_in_any_mode"
 CONF_MAX_DEFICIT_WH = "max_deficit_wh"
 CONF_QUOTA_WH = "daily_quota_wh"
 CONF_LOSS_PCT = "charge_loss_percent"
@@ -52,12 +54,13 @@ SECTION_ACCOUNT = "energy_account"
 SECTION_FALLBACK = "fallback"
 SECTIONS = {
     SECTION_TIMES: (CONF_MIN_OFF_MIN, CONF_MIN_ON_MIN, CONF_MAX_OFF_MIN,
-                    CONF_MAX_REQUESTS, CONF_QUOTA_H, CONF_LIMIT_PRIORITY),
+                    CONF_MAX_REQUESTS, CONF_QUOTA_H, CONF_LIMIT_PRIORITY, CONF_RESTORE_ANY_MODE),
     SECTION_ACCOUNT: (CONF_MAX_DEFICIT_WH, CONF_QUOTA_WH, CONF_LOSS_PCT),
     SECTION_FALLBACK: (CONF_DEVICE_FALLBACK, CONF_WATCHDOG_MIN, CONF_NON_CRITICAL),
 }
 ACCOUNT_KEYS = SECTIONS[SECTION_ACCOUNT]
-BOOL_KEYS = (CONF_SHED_MEASURED, CONF_RESTORE_MEASURED, CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL)
+BOOL_KEYS = (CONF_SHED_MEASURED, CONF_RESTORE_MEASURED, CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL,
+             CONF_RESTORE_ANY_MODE)
 # Shown checked in the form unless stored as False; absent means off at runtime.
 DEFAULT_ON_KEYS = (CONF_SHED_MEASURED, CONF_DEVICE_FALLBACK)
 DETAIL_KEYS = (CONF_LOAD_TYPE, CONF_SHED_MEASURED, CONF_MIN_SHED_W, CONF_RESTORE_W, CONF_RESTORE_MEASURED,
@@ -183,6 +186,9 @@ def detail_error(data, capability):
     min_off, max_off = data.get(CONF_MIN_OFF_MIN), data.get(CONF_MAX_OFF_MIN)
     if min_off and max_off and min_off > max_off:
         return "min_off_above_max_off"
+    if data.get(CONF_RESTORE_ANY_MODE) and not any(
+            data.get(key) for key in (CONF_MAX_OFF_MIN, CONF_QUOTA_H, CONF_MAX_DEFICIT_WH, CONF_QUOTA_WH)):
+        return "any_mode_needs_limit"  # without a limit the box would do nothing
     if data.get(CONF_DEVICE_FALLBACK):
         if capability == FALLBACK_NONE:
             return "fallback_not_supported"

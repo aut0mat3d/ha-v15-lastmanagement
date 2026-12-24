@@ -425,7 +425,8 @@
                 "max_off_minutes": "Maximale Ausschaltzeit (min)",
                 "max_requests_per_day": "Maximale Anforderungen je Tag",
                 "daily_quota_hours": "Tageskontingent (h)",
-                "limit_priority": "Lastabwurf hat Vorrang"
+                "limit_priority": "Lastabwurf hat Vorrang",
+                "restore_in_any_mode": "Auch in Aus und Probelauf wieder einschalten"
               },
               "data_description": {
                 "min_off_minutes": "So lange bleibt der Verbraucher nach dem Abwerfen mindestens aus (Geräteschutz, z. B. Ruhezeit Verdichter).\nLeer = 5 Minuten, 0 = keine.",
@@ -433,7 +434,8 @@
                 "max_off_minutes": "Je Abwurf. Danach wird der Verbraucher wieder eingeschaltet (bei „Lastabwurf hat Vorrang“ erst mit genug Reserve) und steht bis zum Ende der Mindest-Einschaltzeit nicht mehr zum Abwerfen zur Verfügung.\nOhne diesen Vorrang ist sie bei Rückfallebene am Gerät auch die harte Obergrenze im Gerät.\nLeer = keine Obergrenze: Er bleibt aus, bis genug Reserve da ist.",
                 "max_requests_per_day": "Wie oft der Verbraucher pro Kalendertag abgeworfen werden darf. Leer oder 0 = keine Obergrenze.",
                 "daily_quota_hours": "Summe der Ausschaltzeiten pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.\nLeer = keine Obergrenze.",
-                "limit_priority": "Ein (Standard): Die Viertelstundengrenze geht vor. Ist die maximale Ausschaltzeit, ein Kontingent oder die nutzbare Energie erreicht, schaltet V15 erst wieder ein, sobald genug Reserve da ist. Das kann länger dauern als die maximale Ausschaltzeit.\nAus: Nach maximaler Ausschaltzeit, Kontingent oder nutzbarer Energie auch über der Grenze einschalten. Empfohlen für Kühlgeräte und Speicher, die etwas Wichtiges versorgen."
+                "limit_priority": "Ein (Standard): Die Viertelstundengrenze geht vor. Ist die maximale Ausschaltzeit, ein Kontingent oder die nutzbare Energie erreicht, schaltet V15 erst wieder ein, sobald genug Reserve da ist. Das kann länger dauern als die maximale Ausschaltzeit.\nAus: Nach maximaler Ausschaltzeit, Kontingent oder nutzbarer Energie auch über der Grenze einschalten. Empfohlen für Kühlgeräte und Speicher, die etwas Wichtiges versorgen.",
+                "restore_in_any_mode": "Aus (Standard): In den Betriebsarten Aus und Probelauf schaltet V15 nichts. Ein bereits abgeworfener Verbraucher bleibt aus, bis ihn jemand einschaltet oder seine Rückfallebene am Gerät greift.\nEin: V15 schaltet ihn auch dann wieder ein, wenn maximale Ausschaltzeit, Kontingent oder nutzbare Energie erreicht ist. „Lastabwurf hat Vorrang“ gilt weiter.\nSinnvoll ohne Rückfallebene am Gerät. Mit Rückfallebene nicht nötig: Die Steckdose schaltet nach spätestens 10 Minuten selbst ein."
               }
             },
             "energy_account": {
@@ -459,9 +461,9 @@
                 "non_critical": "Unkritisch – darf bei Ausfall von Home Assistant beliebig lange aus bleiben"
               },
               "data_description": {
-                "device_fallback": "Nur Tasmota.\nV15 gibt beim Abwerfen eine Erlaubnis von 10 Minuten und erneuert sie laufend. Dafür schreibt V15 eine Regel in einen freien Regelplatz der Steckdose; eigene Regeln bleiben unverändert. Braucht eine maximale Ausschaltzeit.",
+                "device_fallback": "Nur Tasmota.\nV15 gibt beim Abwerfen eine Erlaubnis von 10 Minuten und erneuert sie laufend. Dafür schreibt V15 eine Regel in einen freien Regelplatz der Steckdose; eigene Regeln bleiben unverändert.\nIn den Betriebsarten Aus und Probelauf erneuert V15 die Erlaubnis nicht, die Steckdose schaltet dann selbst ein.\nBraucht eine maximale Ausschaltzeit.",
                 "watchdog_minutes": "Das V15-Wächter-Skript auf der Steckdose schaltet nach dieser Zeit ein – egal wer ausgeschaltet hat, auch nach Ausschalten von Hand.\n0 = Wächter aus. Leer = Einstellung auf der Steckdose bleibt.\nMuss über der maximalen Ausschaltzeit liegen.",
-                "non_critical": "Bei neuen Verbrauchern ohne Rückfallebene am Gerät (z. B. Zigbee) bereits angehakt.\nFällt Home Assistant aus, während der Verbraucher abgeworfen ist, bleibt er aus, bis ihn jemand einschaltet.\nNicht geeignet für Kühlgeräte oder Geräte, die etwas Wichtiges versorgen – dort besser eine Steckdose mit Rückfallebene verwenden."
+                "non_critical": "Ohne Rückfallebene am Gerät (z. B. Zigbee) nötig und bewusst zu bestätigen.\nFällt Home Assistant aus, während der Verbraucher abgeworfen ist, bleibt er aus, bis ihn jemand einschaltet.\nNicht geeignet für Kühlgeräte oder Geräte, die etwas Wichtiges versorgen – dort besser eine Steckdose mit Rückfallebene verwenden."
               }
             }
           }
@@ -493,7 +495,8 @@
                 "max_off_minutes": "Maximale Ausschaltzeit (min)",
                 "max_requests_per_day": "Maximale Anforderungen je Tag",
                 "daily_quota_hours": "Tageskontingent (h)",
-                "limit_priority": "Lastabwurf hat Vorrang"
+                "limit_priority": "Lastabwurf hat Vorrang",
+                "restore_in_any_mode": "Auch in Aus und Probelauf wieder einschalten"
               },
               "data_description": {
                 "min_off_minutes": "So lange bleibt der Verbraucher nach dem Abwerfen mindestens aus (Geräteschutz, z. B. Ruhezeit Verdichter).\nLeer = 5 Minuten, 0 = keine.",
@@ -501,7 +504,8 @@
                 "max_off_minutes": "Je Abwurf. Danach wird der Verbraucher wieder eingeschaltet (bei „Lastabwurf hat Vorrang“ erst mit genug Reserve) und steht bis zum Ende der Mindest-Einschaltzeit nicht mehr zum Abwerfen zur Verfügung.\nOhne diesen Vorrang ist sie bei Rückfallebene am Gerät auch die harte Obergrenze im Gerät.\nLeer = keine Obergrenze: Er bleibt aus, bis genug Reserve da ist.",
                 "max_requests_per_day": "Wie oft der Verbraucher pro Kalendertag abgeworfen werden darf. Leer oder 0 = keine Obergrenze.",
                 "daily_quota_hours": "Summe der Ausschaltzeiten pro Kalendertag. Danach steht der Verbraucher bis zum nächsten Tag nicht mehr zur Verfügung.\nLeer = keine Obergrenze.",
-                "limit_priority": "Ein (Standard): Die Viertelstundengrenze geht vor. Ist die maximale Ausschaltzeit, ein Kontingent oder die nutzbare Energie erreicht, schaltet V15 erst wieder ein, sobald genug Reserve da ist. Das kann länger dauern als die maximale Ausschaltzeit.\nAus: Nach maximaler Ausschaltzeit, Kontingent oder nutzbarer Energie auch über der Grenze einschalten. Empfohlen für Kühlgeräte und Speicher, die etwas Wichtiges versorgen."
+                "limit_priority": "Ein (Standard): Die Viertelstundengrenze geht vor. Ist die maximale Ausschaltzeit, ein Kontingent oder die nutzbare Energie erreicht, schaltet V15 erst wieder ein, sobald genug Reserve da ist. Das kann länger dauern als die maximale Ausschaltzeit.\nAus: Nach maximaler Ausschaltzeit, Kontingent oder nutzbarer Energie auch über der Grenze einschalten. Empfohlen für Kühlgeräte und Speicher, die etwas Wichtiges versorgen.",
+                "restore_in_any_mode": "Aus (Standard): In den Betriebsarten Aus und Probelauf schaltet V15 nichts. Ein bereits abgeworfener Verbraucher bleibt aus, bis ihn jemand einschaltet oder seine Rückfallebene am Gerät greift.\nEin: V15 schaltet ihn auch dann wieder ein, wenn maximale Ausschaltzeit, Kontingent oder nutzbare Energie erreicht ist. „Lastabwurf hat Vorrang“ gilt weiter.\nSinnvoll ohne Rückfallebene am Gerät. Mit Rückfallebene nicht nötig: Die Steckdose schaltet nach spätestens 10 Minuten selbst ein."
               }
             },
             "energy_account": {
@@ -527,9 +531,9 @@
                 "non_critical": "Unkritisch – darf bei Ausfall von Home Assistant beliebig lange aus bleiben"
               },
               "data_description": {
-                "device_fallback": "Nur Tasmota.\nV15 gibt beim Abwerfen eine Erlaubnis von 10 Minuten und erneuert sie laufend. Dafür schreibt V15 eine Regel in einen freien Regelplatz der Steckdose; eigene Regeln bleiben unverändert. Braucht eine maximale Ausschaltzeit.",
+                "device_fallback": "Nur Tasmota.\nV15 gibt beim Abwerfen eine Erlaubnis von 10 Minuten und erneuert sie laufend. Dafür schreibt V15 eine Regel in einen freien Regelplatz der Steckdose; eigene Regeln bleiben unverändert.\nIn den Betriebsarten Aus und Probelauf erneuert V15 die Erlaubnis nicht, die Steckdose schaltet dann selbst ein.\nBraucht eine maximale Ausschaltzeit.",
                 "watchdog_minutes": "Das V15-Wächter-Skript auf der Steckdose schaltet nach dieser Zeit ein – egal wer ausgeschaltet hat, auch nach Ausschalten von Hand.\n0 = Wächter aus. Leer = Einstellung auf der Steckdose bleibt.\nMuss über der maximalen Ausschaltzeit liegen.",
-                "non_critical": "Bei neuen Verbrauchern ohne Rückfallebene am Gerät (z. B. Zigbee) bereits angehakt.\nFällt Home Assistant aus, während der Verbraucher abgeworfen ist, bleibt er aus, bis ihn jemand einschaltet.\nNicht geeignet für Kühlgeräte oder Geräte, die etwas Wichtiges versorgen – dort besser eine Steckdose mit Rückfallebene verwenden."
+                "non_critical": "Ohne Rückfallebene am Gerät (z. B. Zigbee) nötig und bewusst zu bestätigen.\nFällt Home Assistant aus, während der Verbraucher abgeworfen ist, bleibt er aus, bis ihn jemand einschaltet.\nNicht geeignet für Kühlgeräte oder Geräte, die etwas Wichtiges versorgen – dort besser eine Steckdose mit Rückfallebene verwenden."
               }
             }
           }
@@ -544,6 +548,7 @@
         "min_off_above_max_off": "Die Mindest-Ausschaltzeit ist größer als die maximale Ausschaltzeit.",
         "fallback_not_supported": "Diese Steckdose bzw. dieses Relais bietet keine Rückfallebene am Gerät (nur Tasmota).",
         "fallback_needs_max_off": "Für die Rückfallebene am Gerät bitte eine maximale Ausschaltzeit eintragen.",
+        "any_mode_needs_limit": "„Auch in Aus und Probelauf wieder einschalten“ braucht eine maximale Ausschaltzeit, ein Kontingent oder eine maximal nutzbare Energie.",
         "non_critical_required": "Ohne Rückfallebene am Gerät bitte bestätigen, dass der Verbraucher unkritisch ist.",
         "fields_changed": "Lastart oder Steckdose/Relais geändert – die passenden Felder werden jetzt angezeigt.\nBitte prüfen und erneut absenden.",
         "watchdog_below_max_off": "Der Wächter muss später einschalten als die maximale Ausschaltzeit, sonst kommt er V15 zuvor.",

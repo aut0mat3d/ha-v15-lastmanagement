@@ -44,7 +44,7 @@ from .loads import (
     CONF_LOAD_TYPE, LOAD_TYPES, LOAD_SIMPLE, LOAD_DEFERRABLE, CONF_SHED_MEASURED, CONF_RESTORE_W,
     CONF_RESTORE_MEASURED, CONF_MIN_OFF_MIN, CONF_MIN_ON_MIN, CONF_MAX_OFF_MIN, CONF_MAX_REQUESTS,
     CONF_QUOTA_H, CONF_MAX_DEFICIT_WH, CONF_QUOTA_WH, CONF_LOSS_PCT, DEFAULT_LOSS_PCT,
-    CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL, CONF_WATCHDOG_MIN, CONF_LIMIT_PRIORITY, CONF_MIN_SHED_W, SECTION_TIMES, SECTION_ACCOUNT, SECTION_FALLBACK,
+    CONF_DEVICE_FALLBACK, CONF_NON_CRITICAL, CONF_WATCHDOG_MIN, CONF_LIMIT_PRIORITY, CONF_RESTORE_ANY_MODE, CONF_MIN_SHED_W, SECTION_TIMES, SECTION_ACCOUNT, SECTION_FALLBACK,
     SECTIONS, DETAIL_KEYS, FALLBACK_NONE, DEFERRABLE_MARK, DEFAULT_MIN_OFF_MIN, fallback_capability, flatten_sections,
     section_values, detail_error, needs_non_critical,
 )
@@ -730,6 +730,8 @@ def load_details_schema(values, *, new, deferrable, capability, watchdog=None):
                 _box(0.1, 24, 0.1, "h"),
             vol.Optional(CONF_LIMIT_PRIORITY,
                          default=times.get(CONF_LIMIT_PRIORITY) is not False): BooleanSelector(),
+            vol.Optional(CONF_RESTORE_ANY_MODE,
+                         default=bool(times.get(CONF_RESTORE_ANY_MODE))): BooleanSelector(),
         }), {"collapsed": not times}),
     }
     if deferrable:
@@ -750,10 +752,9 @@ def load_details_schema(values, *, new, deferrable, capability, watchdog=None):
         # Only with V15's watchdog script on the device; shows its present time.
         guard[vol.Optional(CONF_WATCHDOG_MIN, description={
                 "suggested_value": fallback.get(CONF_WATCHDOG_MIN, watchdog)})] = _box(0, 1440, 1, "min")
-    # New loads without device fallback: checked, so that adding works at once;
-    # the text explains the risk. Existing loads show what is stored.
-    guard[vol.Optional(CONF_NON_CRITICAL, default=bool(fallback.get(
-        CONF_NON_CRITICAL, new and capability == FALLBACK_NONE)))] = BooleanSelector()
+    # Never preselected: the owner has to confirm this deliberately.
+    guard[vol.Optional(CONF_NON_CRITICAL,
+                       default=bool(fallback.get(CONF_NON_CRITICAL)))] = BooleanSelector()
     fields[vol.Optional(SECTION_FALLBACK)] = section(vol.Schema(guard), {"collapsed": False})
     return vol.Schema(fields)
 

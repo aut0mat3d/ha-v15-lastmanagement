@@ -324,7 +324,7 @@ async def test_page_two_depends_on_type_and_device(hass: HomeAssistant):
     assert result["step_id"] == "details"
     assert "energy_account" not in _keys(result)
     assert _keys(result, "fallback") == {"non_critical"}
-    assert _field(result, "non_critical", "fallback").default() is True   # adding works at once
+    assert _field(result, "non_critical", "fallback").default() is False  # the owner has to confirm it
     assert result["description_placeholders"]["fallback"] == "–"
     # Deferrable load on a Tasmota plug: both appear.
     result = await configure((await _start(hass, entry))["flow_id"], {
@@ -792,7 +792,11 @@ async def test_shed_load_is_kept_across_reload(hass: HomeAssistant, freezer):
     assert SW[1] not in monitor.managed_off
     assert monitor.operating_mode == "trial"      # reload never keeps active mode
     t = await drive(hass, freezer, t, 4 * 60)
-    assert hass.states.get(SW[0]).state == "on"   # max off 5 min, also in trial
+    assert hass.states.get(SW[0]).state == "off"  # max off 5 min is over, but trial never switches
+    assert SW[0] in monitor.data["restore_status"]
+    await monitor.async_set_operating_mode("active")
+    t = await drive(hass, freezer, t, 10)
+    assert hass.states.get(SW[0]).state == "on"
     assert hass.states.get(SW[1]).state == "off"
     assert await hass.config_entries.async_unload(entry.entry_id)
 
@@ -815,12 +819,61 @@ async def test_limit_has_priority_over_maximum_off_time(hass: HomeAssistant, fre
     t = await drive(hass, freezer, t, 5 * 60)             # still far above the limit
     assert hass.states.get(SW[0]).state == "off"
     assert monitor.load_overview()[SW[0]]["waiting_for_reserve"] == "max_off"
-    await monitor.async_set_operating_mode("trial")       # own limits work in trial mode too
-    hass.config_entries.async_get_entry(entry.entry_id)
+    switched = []
+    hass.bus.async_listen("state_changed", lambda event: switched.append(
+        event.data["new_state"].state) if event.data["entity_id"] == SW[0] else None)
     monitor._reserve_for = lambda *args: True             # reserve is there
     await drive(hass, freezer, t, 20)
-    assert hass.states.get(SW[0]).state == "on"
+    # The grid still reads 9 kW, so V15 sheds it again right afterwards.
+    assert switched == ["on", "off"]
+    assert "max_off" in monitor.data["last_forced_restore"]
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("mode", ["off", "trial", "demo"])
+@pytest.mark.parametrize("allowed", [False, True])
+async def test_only_active_mode_switches(hass: HomeAssistant, freezer, mode, allowed):
+    """Off/Trial: no switching, unless allowed for this load. Demo: never."""
+    from datetime import datetime, timezone
+    start = datetime(2026, 12, 21, 21, 0, 2, tzinfo=timezone.utc)
+    freezer.move_to(start)
+    entry = await setup_legacy(hass)
+    first = loads_of(entry)[0]
+    hass.config_entries.async_update_subentry(entry, first, data={
+        **first.data, "min_off_minutes": 1, "max_off_minutes": 3, "limit_priority": False,
+        **({"restore_in_any_mode": True} if allowed else {})})
+    await hass.async_block_till_done()
+    monitor = hass.data[DOMAIN][entry.entry_id]
+    lab_switch_services(hass)
+    await monitor.async_set_operating_mode("active")
+    t = await drive(hass, freezer, start, 90)
+    assert hass.states.get(SW[0]).state == "off"
+    await monitor.async_set_operating_mode(mode)
+    before = {s: hass.states.get(s).state for s in SW}
+    t = await drive(hass, freezer, t, 5 * 60)
+    switched_on = allowed and mode != "demo"
+    assert {s: hass.states.get(s).state for s in SW} == {**before, SW[0]: "on" if switched_on else "off"}
+    if not switched_on:
+        # A task that was already waiting when the mode changed must not switch either.
+        await monitor.async_force_restore(SW[0], "max_off")
+        assert hass.states.get(SW[0]).state == "off"
+        assert not monitor.control_busy
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_restore_in_any_mode_form(hass: HomeAssistant):
+    entry = await setup_legacy(hass)
+    hass.states.async_set("switch.heater", "on", {"friendly_name": "Heater"})
+    page = {"switch_entity": "switch.heater", "priority": 6}
+    form = await hass.config_entries.subentries.async_configure((await _start(hass, entry))["flow_id"], page)
+    assert _field(form, "restore_in_any_mode", "times").default() is False
+    values = {"shed_watts": 2000, "fallback": {"non_critical": True}}
+    result = await submit(hass, form, {**values, "times": {"restore_in_any_mode": True}})
+    assert result["errors"]["base"] == "any_mode_needs_limit"
+    result = await submit(hass, result, {**values, "times": {
+        "restore_in_any_mode": True, "max_off_minutes": 20}})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["restore_in_any_mode"] is True
 
 
 def test_reserve_check():

@@ -136,6 +136,33 @@ async def test_rule_is_set_up_and_timers_run_only_while_shed(hass, freezer, plug
     assert plug.subscribers == []
 
 
+@pytest.mark.parametrize("mode", ["off", "trial"])
+async def test_no_renewal_unless_active(hass, freezer, plug, mode):
+    """Off/Trial: the permission runs out and the plug switches on by itself."""
+    entry, monitor, t = await start(hass, freezer, plug)
+    await monitor.async_set_operating_mode("active")
+    t = await drive(hass, freezer, t, 90)
+    assert hass.states.get(SW[0]).state == "off"
+    await monitor.async_set_operating_mode(mode)
+    plug.log.clear()
+    t = await drive(hass, freezer, t, 320)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not any(command.startswith("RuleTimer") for command, _ in plug.log)
+    await monitor.async_set_operating_mode("active")            # back in time: renewed at once
+    t = await drive(hass, freezer, t, 10)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert ("RuleTimer7", "600") in plug.log
+    await monitor.async_set_operating_mode(mode)
+    for _ in range(3):                                          # the plug itself, not a stranger
+        hass.states.async_set(SW[0], "on")
+        await hass.async_block_till_done(wait_background_tasks=True)
+        monitor.managed_off[SW[0]] = t
+        hass.states.async_set(SW[0], "off")
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert "guard_foreign_on" not in issues(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_outdated_copy_of_a_reply_is_ignored(hass, freezer, plug, caplog):
     """Tasmota answers twice right after switching; the copy comes too late."""
     entry, monitor, t = await start(hass, freezer, plug)
@@ -208,6 +235,7 @@ async def test_notices_old_watchdog_and_power_on_state(hass, freezer, plug):
 async def test_switched_on_by_someone_else_twice(hass, freezer, plug):
     entry, monitor, t = await start(hass, freezer, plug)
     from homeassistant.util import dt as dt_util
+    await monitor.async_set_operating_mode("active")
     for expected in (False, True):
         monitor.managed_off[SW[0]] = dt_util.now()
         hass.states.async_set(SW[0], "off")

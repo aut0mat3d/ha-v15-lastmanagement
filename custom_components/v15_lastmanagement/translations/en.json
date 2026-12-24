@@ -425,7 +425,8 @@
                 "max_off_minutes": "Maximum off time (min)",
                 "max_requests_per_day": "Maximum requests per day",
                 "daily_quota_hours": "Daily quota (h)",
-                "limit_priority": "Load shedding has priority"
+                "limit_priority": "Load shedding has priority",
+                "restore_in_any_mode": "Switch on again in Off and Trial, too"
               },
               "data_description": {
                 "min_off_minutes": "The load stays off at least this long after shedding (device protection, e.g. compressor rest).\nEmpty = 5 minutes, 0 = none.",
@@ -433,7 +434,8 @@
                 "max_off_minutes": "Per shed. Then the load is switched on again (with \"Load shedding has priority\" only with enough reserve) and cannot be shed again until its minimum on time has passed.\nWithout this priority it is also the hard limit in the device if the device fallback is used.\nEmpty = no limit: it stays off until there is enough reserve.",
                 "max_requests_per_day": "How often the load may be shed per calendar day. Empty or 0 = unlimited.",
                 "daily_quota_hours": "Total off time per calendar day. Afterwards the load is not available until the next day.\nEmpty = no limit.",
-                "limit_priority": "On (default): the quarter-hour limit comes first. When the maximum off time, a quota or the usable energy is reached, V15 switches on again only once there is enough reserve. This may take longer than the maximum off time.\nOff: switch on after the maximum off time, quota or usable energy even above the limit. Recommended for fridges and for storages that supply something important."
+                "limit_priority": "On (default): the quarter-hour limit comes first. When the maximum off time, a quota or the usable energy is reached, V15 switches on again only once there is enough reserve. This may take longer than the maximum off time.\nOff: switch on after the maximum off time, quota or usable energy even above the limit. Recommended for fridges and for storages that supply something important.",
+                "restore_in_any_mode": "Off (default): in the modes Off and Trial V15 switches nothing. A load that is already shed stays off until somebody switches it on or its device fallback does.\nOn: V15 switches it on again even then once the maximum off time, a quota or the usable energy is reached. \"Load shedding has priority\" still applies.\nUseful without device fallback. Not needed with it: the plug switches on by itself after 10 minutes at the latest."
               }
             },
             "energy_account": {
@@ -459,9 +461,9 @@
                 "non_critical": "Non-critical – may stay off indefinitely if Home Assistant fails"
               },
               "data_description": {
-                "device_fallback": "Tasmota only.\nWhen shedding, V15 gives a permission of 10 minutes and keeps renewing it. For this V15 writes a rule into a free rule slot of the plug; your own rules stay unchanged. Needs a maximum off time.",
+                "device_fallback": "Tasmota only.\nWhen shedding, V15 gives a permission of 10 minutes and keeps renewing it. For this V15 writes a rule into a free rule slot of the plug; your own rules stay unchanged.\nIn the modes Off and Trial V15 does not renew the permission, the plug then switches on by itself.\nNeeds a maximum off time.",
                 "watchdog_minutes": "The V15 watchdog script on the plug switches on after this time – no matter who switched off, also after switching off by hand.\n0 = watchdog off. Empty = the setting on the plug stays.\nMust be above the maximum off time.",
-                "non_critical": "Already checked for new loads without device fallback (e.g. Zigbee).\nIf Home Assistant fails while the load is shed, it stays off until somebody switches it on.\nNot suitable for fridges or devices that supply something important – better use a plug with device fallback there."
+                "non_critical": "Required without device fallback (e.g. Zigbee) and to be confirmed deliberately.\nIf Home Assistant fails while the load is shed, it stays off until somebody switches it on.\nNot suitable for fridges or devices that supply something important – better use a plug with device fallback there."
               }
             }
           }
@@ -493,7 +495,8 @@
                 "max_off_minutes": "Maximum off time (min)",
                 "max_requests_per_day": "Maximum requests per day",
                 "daily_quota_hours": "Daily quota (h)",
-                "limit_priority": "Load shedding has priority"
+                "limit_priority": "Load shedding has priority",
+                "restore_in_any_mode": "Switch on again in Off and Trial, too"
               },
               "data_description": {
                 "min_off_minutes": "The load stays off at least this long after shedding (device protection, e.g. compressor rest).\nEmpty = 5 minutes, 0 = none.",
@@ -501,7 +504,8 @@
                 "max_off_minutes": "Per shed. Then the load is switched on again (with \"Load shedding has priority\" only with enough reserve) and cannot be shed again until its minimum on time has passed.\nWithout this priority it is also the hard limit in the device if the device fallback is used.\nEmpty = no limit: it stays off until there is enough reserve.",
                 "max_requests_per_day": "How often the load may be shed per calendar day. Empty or 0 = unlimited.",
                 "daily_quota_hours": "Total off time per calendar day. Afterwards the load is not available until the next day.\nEmpty = no limit.",
-                "limit_priority": "On (default): the quarter-hour limit comes first. When the maximum off time, a quota or the usable energy is reached, V15 switches on again only once there is enough reserve. This may take longer than the maximum off time.\nOff: switch on after the maximum off time, quota or usable energy even above the limit. Recommended for fridges and for storages that supply something important."
+                "limit_priority": "On (default): the quarter-hour limit comes first. When the maximum off time, a quota or the usable energy is reached, V15 switches on again only once there is enough reserve. This may take longer than the maximum off time.\nOff: switch on after the maximum off time, quota or usable energy even above the limit. Recommended for fridges and for storages that supply something important.",
+                "restore_in_any_mode": "Off (default): in the modes Off and Trial V15 switches nothing. A load that is already shed stays off until somebody switches it on or its device fallback does.\nOn: V15 switches it on again even then once the maximum off time, a quota or the usable energy is reached. \"Load shedding has priority\" still applies.\nUseful without device fallback. Not needed with it: the plug switches on by itself after 10 minutes at the latest."
               }
             },
             "energy_account": {
@@ -527,9 +531,9 @@
                 "non_critical": "Non-critical – may stay off indefinitely if Home Assistant fails"
               },
               "data_description": {
-                "device_fallback": "Tasmota only.\nWhen shedding, V15 gives a permission of 10 minutes and keeps renewing it. For this V15 writes a rule into a free rule slot of the plug; your own rules stay unchanged. Needs a maximum off time.",
+                "device_fallback": "Tasmota only.\nWhen shedding, V15 gives a permission of 10 minutes and keeps renewing it. For this V15 writes a rule into a free rule slot of the plug; your own rules stay unchanged.\nIn the modes Off and Trial V15 does not renew the permission, the plug then switches on by itself.\nNeeds a maximum off time.",
                 "watchdog_minutes": "The V15 watchdog script on the plug switches on after this time – no matter who switched off, also after switching off by hand.\n0 = watchdog off. Empty = the setting on the plug stays.\nMust be above the maximum off time.",
-                "non_critical": "Already checked for new loads without device fallback (e.g. Zigbee).\nIf Home Assistant fails while the load is shed, it stays off until somebody switches it on.\nNot suitable for fridges or devices that supply something important – better use a plug with device fallback there."
+                "non_critical": "Required without device fallback (e.g. Zigbee) and to be confirmed deliberately.\nIf Home Assistant fails while the load is shed, it stays off until somebody switches it on.\nNot suitable for fridges or devices that supply something important – better use a plug with device fallback there."
               }
             }
           }
@@ -544,6 +548,7 @@
         "min_off_above_max_off": "The minimum off time is longer than the maximum off time.",
         "fallback_not_supported": "This plug or relay offers no fallback on the device (Tasmota only).",
         "fallback_needs_max_off": "Please enter a maximum off time for the device fallback.",
+        "any_mode_needs_limit": "\"Switch on again in Off and Trial, too\" needs a maximum off time, a quota or a maximum usable energy.",
         "non_critical_required": "Without device fallback, please confirm that the load is non-critical.",
         "fields_changed": "Load type or plug/relay changed – the matching fields are shown now.\nPlease check and submit again.",
         "watchdog_below_max_off": "The watchdog must switch on later than the maximum off time, otherwise it acts before V15.",
